@@ -45,11 +45,24 @@
   (function countdown() {
     var box = $("#countdown");
     var msg = $("#countdown-msg");
-    var units = {
-      d: $('[data-u="d"]', box), h: $('[data-u="h"]', box),
-      m: $('[data-u="m"]', box), s: $('[data-u="s"]', box)
-    };
+    var quieto = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var nums = ["Días", "Horas", "Minutos", "Segundos"].map(function (lbl) {
+      var u = el("div", "count"), n = el("span", "count__num", "--");
+      u.appendChild(n);
+      u.appendChild(el("span", "count__lbl", lbl));
+      box.appendChild(u);
+      return n;
+    });
+
     function pad(n) { return n < 10 ? "0" + n : String(n); }
+    function poner(n, v) {
+      if (n.textContent === v) return;
+      var primera = n.textContent === "--";
+      n.textContent = v;
+      if (!primera && n.animate && !quieto.matches) {
+        n.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+      }
+    }
     function tick() {
       var now = Date.now();
       var diff = CONFIG.inicio.getTime() - now;
@@ -59,13 +72,10 @@
         msg.textContent = now < CONFIG.fin.getTime()
           ? "¡La posada ya comenzó! Te estamos esperando."
           : "Gracias por acompañarnos. ¡Feliz Navidad!";
-        return false;
+        return now < CONFIG.fin.getTime();
       }
       var s = Math.floor(diff / 1000);
-      units.d.textContent = pad(Math.floor(s / 86400));
-      units.h.textContent = pad(Math.floor((s % 86400) / 3600));
-      units.m.textContent = pad(Math.floor((s % 3600) / 60));
-      units.s.textContent = pad(s % 60);
+      [s / 86400, (s % 86400) / 3600, (s % 3600) / 60, s % 60].forEach(function (v, i) { poner(nums[i], pad(Math.floor(v))); });
       return true;
     }
     if (tick()) {
@@ -124,74 +134,271 @@
     });
   })();
 
-  /* ---------------- Partículas (nieve + destellos dorados) ---------------- */
+  /* ---------------- Audio: assets/audio/cascabeles.mp3 en bucle ---------------- */
+  var cascabeles = (function bellAudio() {
+    var btn = $("#sonido"), txt = $("#sonido-txt");
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ARCHIVO = "assets/audio/cascabeles.mp3";
+    var VOLUMEN = 0.8;       // ✏️ volumen general (0 a 1)
+    // ✏️ tramo que se repite (segundos). Si cambias el mp3, ajusta estos valores.
+    var INICIO = 0.9, DURACION = 4.2, CRUCE = 0.12, GOLPE = 0.62;
+    var ctx = null, gain = null, audio = null, cargando = null, src = null, on = false, offTimer = null;
+
+    if (!btn) return { ring: function () {} };
+    if (!AC) { btn.hidden = true; return { ring: function () {} }; }
+
+    // Bucle sin corte: el final del tramo se funde con el principio
+    function loopBuffer(b) {
+      var sr = b.sampleRate, s = Math.floor(INICIO * sr), n = Math.floor(DURACION * sr), f = Math.floor(CRUCE * sr);
+      n = Math.min(n, b.length - s - f);
+      if (n < sr / 2) return b;      // mp3 más corto de lo esperado: se repite completo
+      var out = ctx.createBuffer(b.numberOfChannels, n, sr);
+      for (var c = 0; c < b.numberOfChannels; c++) {
+        var a = b.getChannelData(c), d = out.getChannelData(c);
+        for (var i = 0; i < n; i++) {
+          d[i] = a[s + i];
+          if (i < f) {
+            var t = i / f * Math.PI / 2;
+            d[i] = a[s + i] * Math.sin(t) + a[s + n + i] * Math.cos(t);
+          }
+        }
+      }
+      return out;
+    }
+    function cargar() {
+      if (!cargando) {
+        cargando = fetch(ARCHIVO).then(function (r) {
+          if (!r.ok) throw new Error("audio " + r.status);
+          return r.arrayBuffer();
+        }).then(function (ab) {
+          return new Promise(function (ok, no) { var p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); });
+        }).then(function (b) { audio = { original: b, bucle: loopBuffer(b) }; })
+          .catch(function (e) { cargando = null; throw e; });
+      }
+      return cargando;
+    }
+    function rampa(v, s) {
+      var t = ctx.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setValueAtTime(gain.gain.value, t);
+      gain.gain.linearRampToValueAtTime(v, t + s);
+    }
+    function play() {
+      clearTimeout(offTimer);
+      Promise.all([ctx.resume(), cargar()]).then(function () {
+        if (!on || document.hidden) return;
+        if (!src) {
+          src = ctx.createBufferSource();
+          src.buffer = audio.bucle;
+          src.loop = true;
+          src.connect(gain);
+          src.start();
+        }
+        rampa(VOLUMEN, 0.7);
+      }).catch(function () {
+        pinta(false);
+        txt.textContent = "Sin audio";
+      });
+    }
+    function pause() {
+      rampa(0, 0.35);
+      clearTimeout(offTimer);
+      offTimer = setTimeout(function () {
+        if (src) { src.stop(); src.disconnect(); src = null; }
+        ctx.suspend();
+      }, 400);
+    }
+    function pinta(v) {
+      on = v;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.title = on ? "Silenciar cascabeles" : "Activar sonido de cascabeles";
+      txt.textContent = on ? "Silenciar" : "Sonido";
+    }
+    btn.addEventListener("click", function () {
+      if (!ctx) {
+        ctx = new AC();
+        gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(ctx.destination);
+      }
+      pinta(!on);
+      if (on) play(); else pause();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!on) return;
+      if (document.hidden) pause(); else play();
+    });
+    return {
+      ring: function (rate) {
+        if (!on || !audio || ctx.state !== "running") return;
+        var s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime;
+        s.buffer = audio.original;
+        s.playbackRate.value = rate || 1;
+        g.gain.setValueAtTime(VOLUMEN, t);
+        g.gain.linearRampToValueAtTime(0, t + 0.5);
+        s.connect(g); g.connect(ctx.destination);
+        s.start(t, GOLPE, 0.5);
+      }
+    };
+  })();
+
+  /* ---------------- Fondo: copos de nieve + cascabeles con profundidad ---------------- */
   (function particles() {
     var canvas = $("#particulas");
     var ctx = canvas.getContext && canvas.getContext("2d");
     if (!ctx) return;
     var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     var parts = [], raf = null, w = 0, h = 0, dpr = 1;
+    var COPOS = [copo(0), copo(1), copo(2)], HALO = halo();
+    var NITIDO = new Image(), SUAVE = new Image();
+    if (!mq.matches) cargarImg();
 
+    function cargarImg() {
+      if (NITIDO.src) return;
+      NITIDO.src = "assets/img/cascabeles.webp";
+      SUAVE.src = "assets/img/cascabeles-suave.webp";
+    }
+    function lienzo(n) { var c = document.createElement("canvas"); c.width = c.height = n; return c; }
+    // Cristal de hielo de seis brazos
+    function copo(tipo) {
+      var c = lienzo(96), x = c.getContext("2d");
+      x.translate(48, 48);
+      x.strokeStyle = "#fbf3dd"; x.lineWidth = 3; x.lineCap = "round";
+      x.shadowColor = "rgba(236,215,154,.9)"; x.shadowBlur = 7;
+      for (var i = 0; i < 6; i++) {
+        x.beginPath();
+        x.moveTo(0, 0); x.lineTo(0, -38);
+        (tipo === 0 ? [[16, 9], [27, 8]] : tipo === 1 ? [[13, 6], [21, 10], [30, 6]] : [[24, 12]]).forEach(function (r) {
+          x.moveTo(0, -r[0]); x.lineTo(r[1], -r[0] - r[1] * 0.75);
+          x.moveTo(0, -r[0]); x.lineTo(-r[1], -r[0] - r[1] * 0.75);
+        });
+        x.stroke();
+        if (tipo === 2) { x.beginPath(); x.moveTo(0, -12); x.lineTo(10.4, -6); x.stroke(); }
+        x.rotate(Math.PI / 3);
+      }
+      return c;
+    }
+    // Resplandor dorado que integra el cascabel con el fondo
+    function halo() {
+      var c = lienzo(128), x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, "rgba(224,194,122,.5)"); g.addColorStop(0.45, "rgba(168,60,52,.2)"); g.addColorStop(1, "rgba(92,22,38,0)");
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      return c;
+    }
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = window.innerWidth; h = window.innerHeight;
       canvas.width = w * dpr; canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    function make(randomY) {
-      var gold = Math.random() < 0.45;
+    function nieve(tipo, dentro) {
+      var z = Math.random();           // profundidad: 0 lejos, 1 cerca
       return {
-        x: Math.random() * w,
-        y: randomY ? Math.random() * h : -10,
-        r: gold ? Math.random() * 1.4 + 0.6 : Math.random() * 1.8 + 0.8,
-        vy: gold ? Math.random() * 0.25 + 0.12 : Math.random() * 0.45 + 0.2,
-        vx: (Math.random() - 0.5) * 0.15,
-        sway: Math.random() * Math.PI * 2,
-        tw: Math.random() * Math.PI * 2,
-        gold: gold
+        k: tipo, x: Math.random() * w, y: dentro ? Math.random() * h : -20,
+        r: tipo === "copo" ? 8 + z * 15 : 0.7 + z * 1.6,
+        vy: tipo === "copo" ? 0.22 + z * 0.45 : 0.15 + z * 0.35,
+        a: tipo === "copo" ? 0.16 + z * 0.34 : 0.2 + z * 0.4,
+        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.008,
+        sway: Math.random() * 6, oro: Math.random() < 0.4,
+        img: COPOS[Math.floor(Math.random() * 3)]
       };
+    }
+    // Carriles: [posición x, tamaño, opacidad, velocidad, desenfocado]
+    function carriles() {
+      return w >= 900 ? [
+        [0.07, 124, 0.9, 0.42, 0], [0.93, 136, 0.9, 0.46, 0],
+        [0.15, 70, 0.5, 0.26, 1], [0.86, 64, 0.48, 0.24, 1],
+        [0.005, 250, 0.42, 0.7, 1], [0.985, 270, 0.4, 0.74, 1],
+        [0.33, 48, 0.2, 0.18, 1], [0.68, 52, 0.2, 0.2, 1]
+      ] : [
+        [0.04, 84, 0.72, 0.36, 0], [0.97, 92, 0.72, 0.4, 0],
+        [0.9, 46, 0.34, 0.22, 1], [0.12, 42, 0.3, 0.2, 1]
+      ];
     }
     function init() {
       resize();
-      var count = Math.round(Math.min(70, Math.max(28, (w * h) / 22000)));
       parts = [];
-      for (var i = 0; i < count; i++) parts.push(make(true));
+      var i, puntos = w >= 900 ? 46 : 24, copos = w >= 900 ? 30 : 14;
+      for (i = 0; i < puntos; i++) parts.push(nieve("punto", true));
+      for (i = 0; i < copos; i++) parts.push(nieve("copo", true));
+      // los cascabeles, de lejos a cerca
+      carriles().map(function (c, n) {
+        return { k: "bell", x0: c[0] * w, x: c[0] * w, y: ((n * 0.618 + 0.1) % 1) * (h + 300) - 150, r: c[1], a: c[2], vy: c[3], suave: c[4], sway: n * 1.7, shake: 0 };
+      }).sort(function (a, b) { return a.vy - b.vy; }).forEach(function (b) { parts.push(b); });
+    }
+    function bell(p) {
+      p.sway += 0.016;
+      p.y += p.vy;
+      p.x = p.x0 + Math.sin(p.sway * 0.45) * p.r * 0.14;
+      if (p.y > h + p.r) { p.y = -p.r - Math.random() * h * 0.35; p.shake = 0; }
+      var img = p.suave ? SUAVE : NITIDO;
+      if (!img.complete || !img.naturalWidth) return;
+      var brillo = p.shake > 0 ? 1 : 0.75 + Math.sin(p.sway * 1.3) * 0.25;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = p.a * 0.5 * brillo;
+      ctx.drawImage(HALO, p.x - p.r * 0.85, p.y - p.r * 0.85, p.r * 1.7, p.r * 1.7);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.globalAlpha = p.shake > 0 ? 1 : p.a;
+      ctx.translate(p.x, p.y - p.r * 0.24);      // se mece desde el nudo del moño
+      ctx.rotate(Math.sin(p.sway) * 0.1 + Math.sin(p.shake * 0.9) * p.shake * 0.009);
+      ctx.drawImage(img, -p.r / 2, -p.r * 0.26, p.r, p.r);
+      ctx.restore();
+      if (p.shake > 0) p.shake = Math.max(0, p.shake - 0.5);
     }
     function frame() {
       ctx.clearRect(0, 0, w, h);
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i];
-        p.sway += 0.01; p.tw += 0.04;
-        p.y += p.vy; p.x += p.vx + Math.sin(p.sway) * 0.15;
-        if (p.y > h + 10 || p.x < -20 || p.x > w + 20) { parts[i] = make(false); continue; }
-        var a;
-        if (p.gold) {
-          a = 0.25 + Math.abs(Math.sin(p.tw)) * 0.45;
-          ctx.fillStyle = "rgba(236,215,154," + a.toFixed(3) + ")";
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-          if (a > 0.6) {
-            ctx.strokeStyle = "rgba(236,215,154," + ((a - 0.6) * 1.2).toFixed(3) + ")";
-            ctx.lineWidth = 0.6;
-            ctx.beginPath();
-            ctx.moveTo(p.x - p.r * 3, p.y); ctx.lineTo(p.x + p.r * 3, p.y);
-            ctx.moveTo(p.x, p.y - p.r * 3); ctx.lineTo(p.x, p.y + p.r * 3);
-            ctx.stroke();
-          }
+        if (p.k === "bell") { bell(p); continue; }
+        p.sway += 0.012;
+        p.y += p.vy; p.x += Math.sin(p.sway) * 0.3;
+        if (p.y > h + 25) { parts[i] = nieve(p.k, false); continue; }
+        if (p.k === "copo") {
+          p.rot += p.vr;
+          ctx.save();
+          // al centro, más tenues: ahí va el texto
+          ctx.globalAlpha = p.a * (0.45 + 0.55 * Math.min(1, Math.abs(p.x / w - 0.5) * 2.4));
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2);
+          ctx.restore();
         } else {
-          ctx.fillStyle = "rgba(246,239,226,0.32)";
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = p.a;
+          ctx.fillStyle = p.oro ? "#ecd79a" : "#fbf3dd";
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
         }
       }
+      ctx.globalAlpha = 1;
       raf = requestAnimationFrame(frame);
     }
-    function start() { if (raf || mq.matches || document.hidden) return; raf = requestAnimationFrame(frame); }
+    function start() { if (raf || mq.matches || document.hidden) return; cargarImg(); raf = requestAnimationFrame(frame); }
     function stop() { if (raf) cancelAnimationFrame(raf); raf = null; ctx.clearRect(0, 0, w, h); }
     function sync() { if (mq.matches) stop(); else start(); }
 
+    // Tocar un cascabel lo sacude (y suena si el audio está activado)
+    document.addEventListener("click", function (ev) {
+      if (!raf || (ev.target.closest && ev.target.closest("a,button,input,textarea,label,.card,.spx"))) return;
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i];
+        if (p.k === "bell" && !p.suave && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < p.r * 0.5) {
+          p.shake = 30;
+          cascabeles.ring(1 + (130 - p.r) / 500);
+          break;
+        }
+      }
+    });
+
     init();
     sync();
-    var rt;
-    window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(init, 150); });
+    var rt, lastW = window.innerWidth;
+    window.addEventListener("resize", function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        // en celular la barra del navegador cambia el alto: no reiniciar por eso
+        if (window.innerWidth === lastW) { resize(); return; }
+        lastW = window.innerWidth; init();
+      }, 150);
+    });
     document.addEventListener("visibilitychange", function () { if (document.hidden) stop(); else sync(); });
     if (mq.addEventListener) mq.addEventListener("change", sync);
     else if (mq.addListener) mq.addListener(sync);
@@ -360,106 +567,219 @@
     schedule();
   })();
 
-  /* ---------------- RSVP ---------------- */
+  /* ---------------- RSVP por pasos ---------------- */
   (function rsvp() {
     var form = $("#rsvp-form");
-    var msg = $("#rsvp-msg");
-    var btn = $("#rsvp-btn");
-    var guests = $("#f-invitados");
-    var namesBox = $("#guest-names");
-    var loadedAt = Date.now();
+    var people = $("#people");
+    var msg = $("#rsvp-msg"), btn = $("#rsvp-btn"), back = $("#rsvp-back");
+    var acomp = $("#f-acomp"), correo = $("#f-correo"), mensaje = $("#f-mensaje"), ok = $("#f-ok"), sug = $("#sugerencia");
+    var loadedAt = Date.now(), paso = 1, lista = [], enviando = false;
 
-    function asistencia() { return form.querySelector('input[name="asistencia"]:checked').value; }
+    var MAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+    var NOMBRE = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*( [A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*)+$/;
+    var DOMINIOS = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "icloud.com", "live.com", "uanl.edu.mx", "uanl.mx"];
 
-    function syncAttend() {
-      var si = asistencia() === "si";
-      form.querySelectorAll("[data-only-si]").forEach(function (n) {
-        if (n === namesBox) n.hidden = !si || guests.value === "0";
-        else n.hidden = !si;
+    function val(n) { var r = form.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : ""; }
+    function limpio(s) { return s.replace(/\s+/g, " ").trim(); }
+    function persona() { var id = val("persona"); return lista.filter(function (p) { return p.id === id; })[0] || null; }
+    function llevaAcomp() { var p = persona(); return !!(p && p.lugares > 0 && val("asistencia") === "si" && val("plus") === "si"); }
+    function err(id, text, input) {
+      $("#e-" + id).textContent = text || "";
+      if (input) { if (text) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); }
+      return !text;
+    }
+    function aviso(text) { msg.textContent = text || ""; msg.className = "form-msg" + (text ? " err" : ""); }
+
+    /* ---- Lista de participantes ---- */
+    function cargar() {
+      people.innerHTML = "";
+      var m = el("p", "people__msg", "Cargando lista…");
+      m.setAttribute("role", "status");
+      people.appendChild(m);
+      btn.disabled = true;
+      api("rsvp", { action: "lista" }).then(function (d) {
+        if (!d.personas || !d.personas.length) throw new Error("lista vacía");
+        lista = d.personas;
+        people.innerHTML = "";
+        lista.forEach(function (p) {
+          var l = el("label", "person"), i = el("input"), s = el("span");
+          i.type = "radio"; i.name = "persona"; i.value = p.id;
+          var mono = el("i", null, p.nombre.charAt(0));
+          mono.setAttribute("aria-hidden", "true");
+          s.appendChild(mono);
+          s.appendChild(el("b", null, p.nombre));
+          if (p.respondio) { i.disabled = true; l.className += " is-listo"; s.appendChild(el("small", null, "✓ Ya respondió")); }
+          else if (p.lugares) s.appendChild(el("small", null, "+" + p.lugares + " acompañante"));
+          l.appendChild(i); l.appendChild(s);
+          people.appendChild(l);
+        });
+        btn.disabled = lista.every(function (p) { return p.respondio; });
+        if (btn.disabled) aviso("Ya recibimos todas las respuestas. ¡Gracias!");
+      }).catch(function () {
+        people.innerHTML = "";
+        people.appendChild(el("p", "people__msg", "No pudimos cargar la lista. Revisa tu conexión."));
+        var r = el("button", "btn btn--outline", "Reintentar");
+        r.type = "button"; r.style.gridColumn = "1 / -1"; r.style.justifySelf = "center";
+        r.addEventListener("click", cargar);
+        people.appendChild(r);
       });
     }
 
-    function syncGuests() {
-      var n = parseInt(guests.value, 10) || 0;
-      var prev = Array.prototype.map.call(namesBox.querySelectorAll("input"), function (i) { return i.value; });
-      namesBox.innerHTML = "";
-      if (n > 0) {
-        var lbl = el("label", null, n === 1 ? "Nombre de tu invitado" : "Nombres de tus invitados");
-        lbl.htmlFor = "g-0";
-        namesBox.appendChild(lbl);
-        for (var i = 0; i < n; i++) {
-          var inp = el("input", "guest-input");
-          inp.type = "text"; inp.id = "g-" + i; inp.maxLength = 80; inp.required = true;
-          inp.placeholder = "Invitado " + (i + 1);
-          inp.setAttribute("aria-label", "Nombre del invitado " + (i + 1));
-          inp.value = prev[i] || "";
-          namesBox.appendChild(inp);
-        }
-      }
-      syncAttend();
+    /* ---- Cambios en vivo ---- */
+    function sync() {
+      var p = persona(), si = val("asistencia") === "si";
+      $("#plus").hidden = !(p && p.lugares > 0 && si);
+      $("#plus-field").hidden = !llevaAcomp();
+      if (p) $("#hola").textContent = p.nombre.split(" ")[0] + ", ¿nos acompañas?";
     }
+    form.addEventListener("change", function (ev) {
+      var n = ev.target.name;
+      if (n === "persona") {
+        // otra persona: se borran las respuestas anteriores
+        form.querySelectorAll('input[name="asistencia"],input[name="plus"]').forEach(function (r) { r.checked = false; });
+        acomp.value = "";
+        err("acomp", "", acomp);
+      }
+      if (n === "persona" || n === "asistencia" || n === "plus") { err(n === "plus" ? "plus" : n, ""); sync(); }
+      ok.checked = ev.target === ok ? ok.checked : false;
+      if (ok.checked) err("ok", "");
+    });
 
-    form.querySelectorAll('input[name="asistencia"]').forEach(function (r) { r.addEventListener("change", syncAttend); });
-    guests.addEventListener("change", syncGuests);
-    syncGuests();
+    function vAcomp() {
+      if (!llevaAcomp()) return err("acomp", "", acomp);
+      var v = limpio(acomp.value), p = persona();
+      if (!v) return err("acomp", "Escribe el nombre de tu acompañante.", acomp);
+      if (!NOMBRE.test(v)) return err("acomp", "Escribe nombre y apellido, solo con letras.", acomp);
+      if (v.toLowerCase() === p.nombre.toLowerCase()) return err("acomp", "Aquí va el nombre de tu acompañante, no el tuyo.", acomp);
+      return err("acomp", "", acomp);
+    }
+    function vCorreo() {
+      var v = correo.value.trim(), bien = false;
+      if (!v) err("correo", "Escribe tu correo.", correo);
+      else if (!MAIL.test(v) || v.indexOf("..") > -1) err("correo", "Revisa el correo. Ejemplo: nombre@gmail.com", correo);
+      else { err("correo", "", correo); bien = true; }
+      correo.dataset.ok = bien ? "1" : "";
+      return bien;
+    }
+    function dist(a, b) {
+      var d = [], i, j;
+      for (i = 0; i <= a.length; i++) { d[i] = [i]; for (j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+      return d[a.length][b.length];
+    }
+    function sugerir() {
+      var v = correo.value.trim().toLowerCase(), at = v.lastIndexOf("@"), dom = v.slice(at + 1), mejor = "";
+      sug.hidden = true;
+      if (at < 1 || !dom || DOMINIOS.indexOf(dom) > -1) return;
+      DOMINIOS.forEach(function (d) { if (!mejor && dist(dom, d) <= 2 && d.length > 7) mejor = d; });
+      if (!mejor) return;
+      sug.textContent = "¿Quisiste decir " + v.slice(0, at + 1) + mejor + "?";
+      sug.dataset.v = v.slice(0, at + 1) + mejor;
+      sug.hidden = false;
+    }
+    sug.addEventListener("click", function () { correo.value = sug.dataset.v; sug.hidden = true; vCorreo(); correo.focus(); });
+    correo.addEventListener("blur", function () { if (correo.value.trim()) { vCorreo(); sugerir(); } });
+    correo.addEventListener("input", function () { sug.hidden = true; if (correo.getAttribute("aria-invalid")) vCorreo(); });
+    acomp.addEventListener("blur", function () { if (acomp.value.trim()) { acomp.value = limpio(acomp.value); vAcomp(); } });
+    acomp.addEventListener("input", function () { if (acomp.getAttribute("aria-invalid")) vAcomp(); });
+    mensaje.addEventListener("input", function () { $("#f-cuenta").textContent = mensaje.value.length + " / 500"; });
 
-    function show(text, kind) { msg.textContent = text; msg.className = "form-msg" + (kind ? " " + kind : ""); }
+    /* ---- Pasos ---- */
+    function valida(n) {
+      var bien = true, foco = null;
+      if (n === 1 && !persona()) { bien = err("persona", "Elige tu nombre para continuar."); foco = people.querySelector("input:not(:disabled)"); }
+      if (n === 2) {
+        if (!val("asistencia")) { bien = err("asistencia", "Dinos si asistirás."); foco = form.querySelector('[name="asistencia"]'); }
+        else if (!$("#plus").hidden && !val("plus")) { bien = err("plus", "Dinos si vas con acompañante."); foco = form.querySelector('[name="plus"]'); }
+        else if (!vAcomp()) { bien = false; foco = acomp; }
+      }
+      if (n === 3 && !vCorreo()) { bien = false; foco = correo; }
+      if (n === 4 && !ok.checked) { bien = err("ok", "Marca la casilla para confirmar que eres tú."); foco = ok; }
+      if (foco) foco.focus();
+      return bien;
+    }
+    function pinta(mover) {
+      form.querySelectorAll(".step").forEach(function (f) { f.hidden = +f.dataset.step !== paso; });
+      Array.prototype.forEach.call($("#rsvp-steps").children, function (li, i) {
+        li.className = i + 1 === paso ? "is-on" : i + 1 < paso ? "is-done" : "";
+        if (i + 1 === paso) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+      });
+      back.hidden = paso === 1;
+      btn.textContent = paso === 4 ? "Enviar respuesta" : "Continuar";
+      aviso("");
+      if (mover) {
+        var f = form.querySelector('.step[data-step="' + paso + '"]');
+        $("legend", f).focus({ preventScroll: true });
+        form.scrollIntoView({ block: "start" });
+      }
+    }
+    function resumen() {
+      var p = persona(), si = val("asistencia") === "si", dl = $("#resumen");
+      var filas = [["Nombre", p.nombre], ["Asistencia", si ? "Sí, ahí estaré" : "No podré asistir"]];
+      if (si && p.lugares) filas.push(["Acompañante", llevaAcomp() ? limpio(acomp.value) : "Voy por mi cuenta"]);
+      filas.push(["Correo", correo.value.trim().toLowerCase()]);
+      if (mensaje.value.trim()) filas.push(["Mensaje", mensaje.value.trim()]);
+      dl.innerHTML = "";
+      filas.forEach(function (f) {
+        var d = el("div");
+        d.appendChild(el("dt", null, f[0])); d.appendChild(el("dd", null, f[1]));
+        dl.appendChild(d);
+      });
+      $("#f-ok-txt").textContent = "Soy " + p.nombre + " y mis datos son correctos.";
+      ok.checked = false;
+      err("ok", "");
+    }
+    back.addEventListener("click", function () { if (paso > 1 && !enviando) { paso--; pinta(true); } });
 
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      form.querySelectorAll(".is-invalid").forEach(function (n) { n.classList.remove("is-invalid"); });
-
-      var si = asistencia() === "si";
-      var nombre = $("#f-nombre");
-      var correo = $("#f-correo");
-      var bad = [];
-      if (nombre.value.trim().length < 3) bad.push(nombre);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo.value.trim())) bad.push(correo);
-      var nombresInv = [];
-      if (si) {
-        namesBox.querySelectorAll("input").forEach(function (i) {
-          if (!i.value.trim()) bad.push(i); else nombresInv.push(i.value.trim());
-        });
-      }
-      if (bad.length) {
-        bad.forEach(function (n) { n.classList.add("is-invalid"); });
-        bad[0].focus();
-        show("Revisa los campos marcados.", "err");
+      if (enviando || !lista.length || !valida(paso)) return;
+      if (paso < 4) {
+        paso++;
+        if (paso === 4) resumen();
+        pinta(true);
         return;
       }
+      for (var n = 1; n < 4; n++) if (!valida(n)) { paso = n; pinta(false); valida(n); return; }
+      enviar();
+    });
 
-      var payload = {
-        asistencia: si ? "si" : "no",
-        nombre: nombre.value.trim(),
-        correo: correo.value.trim(),
-        invitados: si ? nombresInv.length : 0,
-        nombresInvitados: si ? nombresInv : [],
-        mensaje: $("#f-mensaje").value.trim(),
-        website: $("#f-web").value,
-        t: Date.now() - loadedAt
+    function enviar() {
+      var p = persona(), si = val("asistencia") === "si";
+      var datos = {
+        id: p.id, asistencia: si ? "si" : "no",
+        acompanante: llevaAcomp() ? limpio(acomp.value) : "",
+        correo: correo.value.trim().toLowerCase(), mensaje: mensaje.value.trim(),
+        website: $("#f-web").value, t: Date.now() - loadedAt
       };
-
-      btn.disabled = true;
+      enviando = true;
+      btn.disabled = back.disabled = true;
       btn.textContent = "Enviando…";
-      show("");
-
-      api("rsvp", payload).then(function () {
+      aviso("");
+      api("rsvp", datos).then(function (d) {
         var done = el("div", "rsvp-done");
         done.setAttribute("tabindex", "-1");
-        done.appendChild(el("h3", null, si ? "¡Gracias, " + payload.nombre.split(" ")[0] + "!" : "Gracias por avisarnos"));
+        done.appendChild(el("h3", null, si ? "¡Te esperamos, " + p.nombre.split(" ")[0] + "!" : "Gracias por avisarnos, " + p.nombre.split(" ")[0]));
+        if (si && d.pase) done.appendChild(el("p", "pass", d.pase));
         done.appendChild(el("p", null, si
-          ? "Tu asistencia quedó confirmada. Enviamos tu Pase Digital a " + payload.correo + " (revisa también spam o promociones)."
-          : "Te extrañaremos. Enviamos una confirmación a " + payload.correo + "."));
+          ? "Enviamos tu Pase Digital a " + datos.correo + ". Si no lo ves, revisa spam o promociones."
+          : "Te extrañaremos. Enviamos la confirmación a " + datos.correo + "."));
         form.innerHTML = "";
         form.appendChild(done);
-        done.focus();
+        done.focus({ preventScroll: true });
+        form.scrollIntoView({ block: "center" });
       }).catch(function (e) {
-        btn.disabled = false;
-        btn.textContent = "Enviar confirmación";
-        show(e.status === 429
-          ? "Recibimos varios envíos desde tu conexión. Intenta en unos minutos."
-          : (e.status === 400 && e.message ? e.message : "No pudimos enviar tu confirmación. Intenta de nuevo."), "err");
+        enviando = false;
+        btn.disabled = back.disabled = false;
+        btn.textContent = "Enviar respuesta";
+        if (e.status === 409) { // ya había una respuesta con ese nombre
+          paso = 1; pinta(true); cargar(); aviso(e.message);
+          return;
+        }
+        aviso((e.status === 429 || e.status === 400) && e.message ? e.message : "No pudimos enviar tu respuesta. Intenta de nuevo.");
       });
-    });
+    }
+
+    pinta(false);
+    cargar();
   })();
 })();

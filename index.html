@@ -7,30 +7,41 @@
   <meta name="googlebot" content="noindex, nofollow">
   <title>Posada Desarrollo 2026</title>
   <meta name="description" content="Invitación privada a la Posada Desarrollo 2026.">
-  <meta name="theme-color" content="#06261d">
+  <meta name="theme-color" content="#2a0a10">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='22' fill='%23c9a24a'/%3E%3Crect x='26' y='8' width='12' height='8' rx='2' fill='%238c6239'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Andika:ital,wght@0,400;0,700;1,400&family=Imperial+Script&family=Rouge+Script&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
+  <!-- Adornos reutilizables -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="flor" viewBox="0 0 240 24">
+      <g id="flor-l" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+        <path d="M6 12h70c12 0 15-9 24-9 7 0 8 8 2 9-4 .6-6-3.5-2.5-5"/><path d="M60 12c8 0 12 7 20 7 5 0 6-5 2-5.5"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/>
+      </g>
+      <use href="#flor-l" transform="matrix(-1 0 0 1 240 0)"/>
+      <path d="M120 4l6 8-6 8-6-8z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
   <canvas id="particulas" aria-hidden="true"></canvas>
+
+  <!-- Sonido de cascabeles: apagado hasta que el invitado lo activa -->
+  <button class="sound" id="sonido" type="button" aria-pressed="false" aria-label="Sonido de cascabeles" title="Activar sonido de cascabeles">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.2" r="1.9"/><circle cx="12" cy="13.8" r="7.6"/><path d="M4.6 12.4c4.6 2.6 10.2 2.6 14.8 0M9 18h6"/><path class="sound__off" d="M3 3l18 18"/></svg>
+    <span id="sonido-txt">Sonido</span>
+  </button>
 
   <!-- ============ PORTADA ============ -->
   <header class="hero" id="inicio">
     <div class="hero__inner">
-      <svg class="ornament" viewBox="0 0 120 120" aria-hidden="true">
-        <rect x="52" y="6" width="16" height="12" rx="2" fill="currentColor" opacity=".75"/>
-        <circle cx="60" cy="4" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
-        <circle cx="60" cy="66" r="46" fill="none" stroke="currentColor" stroke-width="2"/>
-        <path d="M18 56c28 12 56 12 84 0M16 76c29 12 59 12 88 0" fill="none" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M60 46l5 10 11 1.5-8 7.5 2 11-10-5.5-10 5.5 2-11-8-7.5 11-1.5z" fill="currentColor"/>
-      </svg>
+      <img class="ornament" src="assets/img/cascabeles.webp" alt="" width="440" height="440">
       <p class="eyebrow">Estás cordialmente invitado a la</p>
       <h1 class="hero__title">Posada<br><em>Desarrollo</em></h1>
       <p class="hero__year">— 2026 —</p>
-      <div class="divider" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+      <svg class="flor" aria-hidden="true"><use href="#flor"/></svg>
       <p class="hero__date">Sábado 19 de diciembre · 6:00 PM</p>
       <p class="hero__place">Lomas del Paseo Residencial</p>
       <a class="btn btn--gold" href="#confirmar">Confirmar asistencia</a>
@@ -42,11 +53,8 @@
     <!-- ============ CUENTA REGRESIVA ============ -->
     <section class="section section--tight" id="cuenta" aria-labelledby="t-cuenta">
       <h2 class="section__title" id="t-cuenta">Falta muy poco</h2>
-      <div class="countdown" id="countdown" role="timer" aria-live="off">
-        <div class="countdown__unit"><span class="countdown__num" data-u="d">--</span><span class="countdown__lbl">Días</span></div>
-        <div class="countdown__unit"><span class="countdown__num" data-u="h">--</span><span class="countdown__lbl">Horas</span></div>
-        <div class="countdown__unit"><span class="countdown__num" data-u="m">--</span><span class="countdown__lbl">Minutos</span></div>
-        <div class="countdown__unit"><span class="countdown__num" data-u="s">--</span><span class="countdown__lbl">Segundos</span></div>
+      <div class="countdown card" id="countdown" role="timer" aria-live="off">
+        <!-- Los números se generan desde assets/js/main.js -->
       </div>
       <p class="countdown__msg" id="countdown-msg" hidden></p>
     </section>
@@ -97,7 +105,7 @@
     </section>
 
     <!-- ============ RECEPCIÓN ============ -->
-    <section class="section section--emerald" id="recepcion" aria-labelledby="t-recepcion">
+    <section class="section section--wine" id="recepcion" aria-labelledby="t-recepcion">
       <p class="eyebrow">Recepción</p>
       <h2 class="section__title" id="t-recepcion">Dress Code</h2>
       <div class="dresscode">
@@ -114,17 +122,17 @@
       <h2 class="section__title" id="t-menu">Para la ocasión</h2>
       <div class="menu">
         <article class="card menu__item">
-          <span class="menu__num">I</span>
+          <svg class="menu__icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M6 36 44 14q12 3 14 22zM6 36v14h52V36M6 36h52"/><circle cx="20" cy="43" r="3"/><circle cx="40" cy="28" r="3"/><circle cx="46" cy="44" r="2"/></svg>
           <h3>Tabla de quesos selectos</h3>
           <p class="muted">Maridaje de quesos curados, frutos y carnes frías.</p>
         </article>
         <article class="card menu__item">
-          <span class="menu__num">II</span>
+          <svg class="menu__icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M19 8h14l-2 24q-1 6-5 6t-5-6zM26 38v16M18 56h16M20 18h12"/><path d="M41 12l12 4-6 20q-2 5-6 4t-4-7zM42 40l-4 13M31 53l14 4"/><path d="M26 13v.1M25 25v.1M46 22v.1"/></svg>
           <h3>Champagne para el brindis</h3>
           <p class="muted">Levantaremos las copas a la medianoche… o antes.</p>
         </article>
         <article class="card menu__item">
-          <span class="menu__num">III</span>
+          <svg class="menu__icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 6h8v12q6 4 6 12v26q0 2-2 2H10q-2 0-2-2V30q0-8 6-12zM8 34h20M8 48h20"/><path d="M38 22h18v8q0 10-9 10t-9-10zM47 40v16M39 58h16M38 29h18"/></svg>
           <h3>Vinos</h3>
           <p class="muted">Selección de tintos y blancos durante toda la velada.</p>
         </article>
@@ -132,7 +140,7 @@
     </section>
 
     <!-- ============ ACTIVIDADES ============ -->
-    <section class="section section--emerald" id="actividades" aria-labelledby="t-actividades">
+    <section class="section section--wine" id="actividades" aria-labelledby="t-actividades">
       <p class="eyebrow">Actividades</p>
       <h2 class="section__title" id="t-actividades">Minijuegos</h2>
       <p class="section__lead">Estilo <em>Mario Party</em>: rondas rápidas, equipos y estrellas en juego.
@@ -188,47 +196,73 @@
     </section>
 
     <!-- ============ RSVP ============ -->
-    <section class="section section--emerald" id="confirmar" aria-labelledby="t-rsvp">
+    <section class="section section--wine" id="confirmar" aria-labelledby="t-rsvp">
       <p class="eyebrow">R.S.V.P.</p>
       <h2 class="section__title" id="t-rsvp">Confirma tu asistencia</h2>
       <p class="section__lead">Al confirmar recibirás por correo tu <em>Pase Digital</em>.</p>
 
       <form class="rsvp card" id="rsvp-form" novalidate>
-        <fieldset class="field">
-          <legend>¿Nos acompañas?</legend>
+        <ol class="steps" id="rsvp-steps" aria-label="Pasos de la confirmación">
+          <li><span>1</span>Tu nombre</li>
+          <li><span>2</span>Asistencia</li>
+          <li><span>3</span>Contacto</li>
+          <li><span>4</span>Revisar</li>
+        </ol>
+
+        <!-- Paso 1 · La lista viene de supabase/functions/_shared/invitados.ts -->
+        <fieldset class="step" data-step="1">
+          <legend tabindex="-1">Elige tu nombre</legend>
+          <div class="people" id="people"><p class="people__msg" role="status">Cargando lista…</p></div>
+          <p class="err" id="e-persona" role="alert"></p>
+        </fieldset>
+
+        <!-- Paso 2 -->
+        <fieldset class="step" data-step="2" hidden>
+          <legend tabindex="-1" id="hola">¿Nos acompañas?</legend>
           <div class="choice">
-            <label><input type="radio" name="asistencia" value="si" required checked><span>Sí, ahí estaré</span></label>
-            <label><input type="radio" name="asistencia" value="no"><span>No podré asistir</span></label>
+            <label><input type="radio" name="asistencia" value="si"><span><b>Sí, ahí estaré</b><small>Con gusto asistiré</small></span></label>
+            <label><input type="radio" name="asistencia" value="no"><span><b>No podré asistir</b><small>Los acompaño de corazón</small></span></label>
+          </div>
+          <p class="err" id="e-asistencia" role="alert"></p>
+
+          <div id="plus" hidden>
+            <p class="sub" id="plus-lbl">Tienes un lugar para acompañante. ¿Viene alguien contigo?</p>
+            <div class="choice" role="radiogroup" aria-labelledby="plus-lbl">
+              <label><input type="radio" name="plus" value="si"><span><b>Sí, voy con alguien</b></span></label>
+              <label><input type="radio" name="plus" value="no"><span><b>No, voy por mi cuenta</b></span></label>
+            </div>
+            <p class="err" id="e-plus" role="alert"></p>
+            <div class="field" id="plus-field" hidden>
+              <label for="f-acomp">Nombre y apellido de tu acompañante</label>
+              <input id="f-acomp" type="text" autocomplete="off" maxlength="80" aria-describedby="e-acomp">
+              <p class="err" id="e-acomp" role="alert"></p>
+            </div>
           </div>
         </fieldset>
 
-        <div class="field">
-          <label for="f-nombre">Nombre completo</label>
-          <input id="f-nombre" name="nombre" type="text" autocomplete="name" required maxlength="80">
-        </div>
+        <!-- Paso 3 -->
+        <fieldset class="step" data-step="3" hidden>
+          <legend tabindex="-1">¿A dónde enviamos tu respuesta?</legend>
+          <div class="field">
+            <label for="f-correo">Correo electrónico</label>
+            <input id="f-correo" name="correo" type="email" autocomplete="email" inputmode="email" maxlength="120" aria-describedby="e-correo">
+            <button class="suggest" id="sugerencia" type="button" hidden></button>
+            <p class="err" id="e-correo" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="f-mensaje">Mensaje o restricción alimenticia <span class="muted">(opcional)</span></label>
+            <textarea id="f-mensaje" name="mensaje" rows="3" maxlength="500"></textarea>
+            <p class="counter" id="f-cuenta">0 / 500</p>
+          </div>
+        </fieldset>
 
-        <div class="field">
-          <label for="f-correo">Correo electrónico</label>
-          <input id="f-correo" name="correo" type="email" autocomplete="email" inputmode="email" required maxlength="120">
-        </div>
-
-        <div class="field" data-only-si>
-          <label for="f-invitados">¿Llevas invitados?</label>
-          <select id="f-invitados" name="invitados">
-            <option value="0">No, solo yo</option>
-            <option value="1">Sí, 1 invitado</option>
-            <option value="2">Sí, 2 invitados</option>
-            <option value="3">Sí, 3 invitados</option>
-            <option value="4">Sí, 4 invitados</option>
-          </select>
-        </div>
-
-        <div class="field" id="guest-names" data-only-si hidden></div>
-
-        <div class="field">
-          <label for="f-mensaje">Mensaje o restricción alimenticia <span class="muted">(opcional)</span></label>
-          <textarea id="f-mensaje" name="mensaje" rows="3" maxlength="500"></textarea>
-        </div>
+        <!-- Paso 4 -->
+        <fieldset class="step" data-step="4" hidden>
+          <legend tabindex="-1">Revisa tus datos</legend>
+          <dl class="summary" id="resumen"></dl>
+          <label class="check"><input type="checkbox" id="f-ok"><span id="f-ok-txt"></span></label>
+          <p class="err" id="e-ok" role="alert"></p>
+        </fieldset>
 
         <!-- Honeypot -->
         <div class="hp" aria-hidden="true">
@@ -236,14 +270,17 @@
           <input id="f-web" name="website" type="text" tabindex="-1" autocomplete="off">
         </div>
 
-        <button class="btn btn--gold btn--block" type="submit" id="rsvp-btn">Enviar confirmación</button>
+        <div class="step-nav">
+          <button class="btn btn--outline" type="button" id="rsvp-back" hidden>Atrás</button>
+          <button class="btn btn--gold" type="submit" id="rsvp-btn">Continuar</button>
+        </div>
         <p class="form-msg" id="rsvp-msg" role="status" aria-live="polite"></p>
       </form>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="divider" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+    <svg class="flor" aria-hidden="true"><use href="#flor"/></svg>
     <p class="footer__title">Posada Desarrollo 2026</p>
     <p class="muted">Te esperamos para brindar juntos.</p>
   </footer>

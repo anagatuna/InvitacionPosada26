@@ -7,6 +7,8 @@
 //   SPOTIFY_PLAYLIST_ID  para incluir el botón de la playlist en el pase
 
 import { clientIp, esc, guard, json, rateLimit, readJson, str } from "../_shared/http.ts";
+import { borrar, guardar, idsQueRespondieron } from "../_shared/registro.ts";
+import { INVITADOS } from "../_shared/invitados.ts";
 
 const EVENTO = {
   nombre: "Posada Desarrollo 2026",
@@ -30,13 +32,14 @@ const GCAL =
   }).toString() +
   "&dates=20261220T000000Z/20261220T070000Z";
 
-const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+const NOMBRE_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*( [A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*)+$/;
 
 // Colores sólidos (compatibles con Outlook/Hotmail)
 const C = {
-  bg: "#041a14",
-  card: "#0a3a2c",
-  card2: "#0f4c3a",
+  bg: "#1a0509",
+  card: "#3d0f19",
+  card2: "#5c1626",
   gold: "#c9a24a",
   goldLight: "#ecd79a",
   bronze: "#5a3e2b",
@@ -52,12 +55,25 @@ Deno.serve(async (req) => {
   if (blocked) return blocked;
 
   const ip = clientIp(req);
-  if (!rateLimit(`rsvp:${ip}`, 5, 10 * 60_000)) {
-    return json(req, 429, { error: "Demasiados envíos. Intenta más tarde." });
-  }
-
   const body = await readJson(req);
   if (!body) return json(req, 400, { error: "Solicitud inválida." });
+
+  // { action: "lista" } → participantes para el formulario
+  if (body.action === "lista") {
+    if (!rateLimit(`lista:${ip}`, 120, 60_000)) return json(req, 429, { error: "Demasiadas consultas." });
+    let ya = new Set<string>();
+    try {
+      ya = await idsQueRespondieron();
+    } catch (e) {
+      console.error("registro: lectura", e); // la lista se muestra igual; el envío sí valida
+    }
+    return json(req, 200, { personas: INVITADOS.map((p) => ({ ...p, respondio: ya.has(p.id) })) });
+  }
+
+  // Margen amplio: varios invitados pueden compartir la IP de la oficina.
+  if (!rateLimit(`rsvp:${ip}`, 30, 10 * 60_000)) {
+    return json(req, 429, { error: "Demasiados envíos. Intenta más tarde." });
+  }
 
   // Honeypot / envío demasiado rápido: respondemos OK sin hacer nada.
   const t = typeof body.t === "number" ? body.t : 0;
@@ -65,19 +81,47 @@ Deno.serve(async (req) => {
     return json(req, 200, { ok: true });
   }
 
+  if (body.asistencia !== "si" && body.asistencia !== "no") {
+    return json(req, 400, { error: "Dinos si asistirás." });
+  }
   const asiste = body.asistencia === "si";
-  const nombre = str(body.nombre, 80);
-  const correo = str(body.correo, 120).toLowerCase();
+  const correo = str(body.correo, 121).toLowerCase();
   const mensaje = str(body.mensaje, 500);
-  const nombresInvitados = asiste && Array.isArray(body.nombresInvitados)
-    ? body.nombresInvitados.slice(0, 4).map((n) => str(n, 80)).filter(Boolean)
-    : [];
+  const limpio = (v: unknown) => str(v, 80).replace(/\s+/g, " ");
+  let nombre: string;
+  let nombresInvitados: string[] = [];
+  let anterior = false;
+  let id = "";
+
+  if (body.id !== undefined) {
+    const inv = INVITADOS.find((x) => x.id === body.id);
+    if (!inv) return json(req, 400, { error: "Elige tu nombre de la lista." });
+    nombre = inv.nombre;
+    id = inv.id;
+    const acomp = limpio(body.acompanante);
+    if (asiste && acomp) {
+      if (inv.lugares < 1) return json(req, 400, { error: "Tu invitación no incluye acompañante." });
+      if (!NOMBRE_RE.test(acomp)) return json(req, 400, { error: "Escribe nombre y apellido de tu acompañante." });
+      if (acomp.toLowerCase() === nombre.toLowerCase()) return json(req, 400, { error: "El acompañante debe ser otra persona." });
+      nombresInvitados = [acomp];
+    }
+  } else {
+    // TEMPORAL: formulario anterior, mientras se publica el nuevo. Quitar este bloque después.
+    anterior = true;
+    nombre = limpio(body.nombre);
+    nombresInvitados = asiste && Array.isArray(body.nombresInvitados)
+      ? body.nombresInvitados.slice(0, 4).map(limpio).filter(Boolean)
+      : [];
+    if (nombre.length < 3) return json(req, 400, { error: "Escribe tu nombre completo." });
+    id = INVITADOS.find((x) => llano(x.nombre) === llano(nombre))?.id ?? "";
+  }
   const invitados = nombresInvitados.length;
 
-  if (nombre.length < 3) return json(req, 400, { error: "Escribe tu nombre completo." });
-  if (!EMAIL_RE.test(correo)) return json(req, 400, { error: "El correo no parece válido." });
-  if (!rateLimit(`rsvp-mail:${correo}`, 3, 60 * 60_000)) {
-    return json(req, 429, { error: "Ya recibimos varias confirmaciones con este correo." });
+  if (correo.length > 120 || correo.includes("..") || !EMAIL_RE.test(correo)) {
+    return json(req, 400, { error: "El correo no parece válido." });
+  }
+  if (!rateLimit(`rsvp-mail:${correo}`, 3, 60 * 60_000) || (id !== "" && !rateLimit(`rsvp-id:${id}`, 4, 60 * 60_000))) {
+    return json(req, 429, { error: "Ya recibimos varias respuestas tuyas. Intenta en una hora." });
   }
 
   const apiKey = Deno.env.get("BREVO_API_KEY");
@@ -96,7 +140,7 @@ Deno.serve(async (req) => {
     sender,
     to: [{ email: admin }],
     replyTo: { email: correo, name: nombre },
-    subject: `${asiste ? "✅ Confirmó" : "❌ No asistirá"}: ${nombre}${asiste && invitados ? ` (+${invitados})` : ""}`,
+    subject: `${asiste ? "✅ Confirmó" : "❌ No asistirá"}: ${nombre}${asiste && invitados ? ` (+${invitados})` : ""}${anterior ? " [formulario anterior]" : ""}`,
     htmlContent: adminHtml(data),
     textContent: adminText(data),
   };
@@ -109,27 +153,53 @@ Deno.serve(async (req) => {
     textContent: guestText(data),
   };
 
-  try {
-    const [a, g] = await Promise.all([sendBrevo(apiKey, toAdmin), sendBrevo(apiKey, toGuest)]);
-    if (!a.ok || !g.ok) {
-      console.error("Brevo error", a.status, a.detail, g.status, g.detail);
-      return json(req, 502, { error: "No pudimos enviar el correo." });
+  // 1) Se aparta el lugar: si ya había respuesta, la base de datos lo impide.
+  if (id) {
+    try {
+      const nuevo = await guardar({
+        id, nombre, asistencia: asiste ? "si" : "no", acompanante: nombresInvitados.join(", "), correo, mensaje, pase,
+      });
+      if (!nuevo) {
+        return json(req, 409, { error: `Ya tenemos una respuesta de ${nombre}. Si no fuiste tú o quieres cambiarla, avísale a la organización.` });
+      }
+    } catch (e) {
+      console.error("registro: escritura", e);
+      return json(req, 503, { error: "No pudimos guardar tu respuesta." });
     }
-  } catch (e) {
-    console.error("Brevo fetch error", e);
+  }
+
+  // 2) Correo al invitado; si falla se libera el lugar para que pueda reintentar.
+  const g = await sendBrevo(apiKey, toGuest);
+  if (!g.ok) {
+    console.error("Brevo invitado", g.status, g.detail);
+    if (id) await borrar(id, pase).catch((e) => console.error("registro: borrado", e));
     return json(req, 502, { error: "No pudimos enviar el correo." });
+  }
+  // 3) Aviso a la organización; si falla, la respuesta ya quedó guardada en la tabla.
+  const a = await sendBrevo(apiKey, toAdmin);
+  if (!a.ok) {
+    console.error("Brevo organización", a.status, a.detail);
+    if (!id) return json(req, 502, { error: "No pudimos enviar el correo." });
   }
 
   return json(req, 200, { ok: true, pase: asiste ? pase : null });
 });
 
+function llano(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 async function sendBrevo(apiKey: string, payload: unknown) {
-  const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return { ok: r.ok, status: r.status, detail: r.ok ? "" : await r.text() };
+  try {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return { ok: r.ok, status: r.status, detail: r.ok ? "" : await r.text() };
+  } catch (e) {
+    return { ok: false, status: 0, detail: String(e) };
+  }
 }
 
 type Data = {
@@ -237,7 +307,7 @@ function declineHtml(d: Data): string {
 ${header(EVENTO.nombre, "Te extrañaremos")}
 <tr><td bgcolor="${C.card}" align="center" style="background-color:${C.card};border:1px solid ${C.gold};border-top:0;padding:8px 28px 34px;">
   <p style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:23px;color:${C.text};">
-    Gracias, <b style="color:${C.cream};">${esc(d.nombre)}</b>, por avisarnos que no podrás acompañarnos. Si cambian tus planes, vuelve a confirmar desde la invitación.
+    Gracias, <b style="color:${C.cream};">${esc(d.nombre)}</b>, por avisarnos que no podrás acompañarnos. Si cambian tus planes, responde a este correo.
   </p>
   ${button(EVENTO.invitacion, "Ver invitación", false)}
   <p style="margin:22px 0 0;font-family:${SERIF};font-size:16px;color:${C.goldLight};">¡Felices fiestas!</p>

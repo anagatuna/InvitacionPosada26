@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
   const honeypot = str(body.website, 200) !== "";
 
   if (action === "list") {
-    if (!rateLimit(`list:${ip}`, 30, 60_000)) return json(req, 429, { error: "Demasiadas consultas." });
+    if (!rateLimit(`list:${ip}`, 120, 60_000)) return json(req, 429, { error: "Demasiadas consultas." });
     if (!cfg) return json(req, 500, { error: "Servicio no configurado." });
     try {
       return json(req, 200, await playlistSnapshot(cfg));
@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
   }
 
   if (action === "search") {
-    if (!rateLimit(`search:${ip}`, 40, 60_000)) return json(req, 429, { error: "Demasiadas búsquedas." });
+    if (!rateLimit(`search:${ip}`, 120, 60_000)) return json(req, 429, { error: "Demasiadas búsquedas." });
     const q = str(body.q, 100);
     if (q.length < 2) return json(req, 400, { error: "Escribe al menos 2 letras." });
     if (honeypot) return json(req, 200, { tracks: [] });
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
   }
 
   if (action === "add") {
-    if (!rateLimit(`add:${ip}`, 10, 10 * 60_000)) return json(req, 429, { error: "Demasiadas canciones seguidas." });
+    if (!rateLimit(`add:${ip}`, 40, 10 * 60_000)) return json(req, 429, { error: "Demasiadas canciones seguidas." });
     const uri = str(body.uri, 60);
     if (!TRACK_URI.test(uri)) return json(req, 400, { error: "Canción inválida." });
     if (honeypot) return json(req, 200, { ok: true, duplicate: false });

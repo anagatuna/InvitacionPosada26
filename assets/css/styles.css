@@ -78,6 +78,7 @@ header, main, footer { position: relative; z-index: 1; }
 .btn[disabled] { opacity: .6; cursor: wait; transform: none; }
 .btn:focus-visible, .link:focus-visible, .suggest:focus-visible, .flip:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 3px; }
 .link { color: var(--gold-400); text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; font-size: .92rem; }
+.link__arrow { width: .78em; height: .78em; margin-left: .15em; vertical-align: -.02em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .link:hover { color: var(--gold-300); border-color: var(--gold-300); }
 
 /* ---------- Hero ---------- */

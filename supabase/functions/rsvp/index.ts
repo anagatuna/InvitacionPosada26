@@ -84,10 +84,11 @@ Deno.serve(async (req) => {
   const playlistId = Deno.env.get("SPOTIFY_PLAYLIST_ID")?.trim().replace(/^.*playlist[/:]/, "").replace(/\?.*$/, "");
   const playlistUrl = playlistId ? `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}` : "";
   const folio = crypto.randomUUID(); // interno: identifica este intento en la tabla (columna pase)
-  const data = { id, asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas(), saludo: await saludoPublicado(id, asiste, invitados > 0) };
+  const data = { id, folio, asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas(), saludo: await saludoPublicado(id, asiste, invitados > 0) };
 
   const toAdmin = {
     sender,
+    headers: { "X-Entity-Ref-ID": crypto.randomUUID() }, // evita que Gmail agrupe correos
     to: [{ email: admin }],
     replyTo: { email: correo, name: nombre },
     subject: `${asiste ? "✅ Confirmó" : "❌ No asistirá"}: ${nombre}${asiste && invitados ? ` (+${invitados})` : ""}`,
@@ -96,6 +97,7 @@ Deno.serve(async (req) => {
   };
   const toGuest = {
     sender,
+    headers: { "X-Entity-Ref-ID": crypto.randomUUID() }, // evita que Gmail agrupe correos
     to: [{ email: correo, name: nombre }],
     replyTo: { email: admin },
     subject: asiste ? `¡Te esperamos! · ${EVENTO.nombre}` : `Gracias por avisarnos · ${EVENTO.nombre}`,

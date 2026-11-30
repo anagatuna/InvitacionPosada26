@@ -33,6 +33,7 @@ const GCAL =
 
 export type Data = {
   id: string;
+  folio: string; // hace único cada correo
   asiste: boolean;
   nombre: string;
   correo: string;
@@ -54,7 +55,7 @@ const C = {
 const SERIF = "Georgia, 'Times New Roman', serif";
 const SANS = "Andika, 'Segoe UI', Verdana, Arial, sans-serif";
 const IMG = EVENTO.invitacion + "assets/img/";
-const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento.jpg", "correo-b-mapa.png", "correo-b-calendario.png", "correo-b-playlist.png", "correo-b-invitacion.png"];
+const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento.jpg", "correo-m-mapa.jpg", "correo-m-calendario.jpg", "correo-m-playlist.jpg", "correo-m-invitacion.jpg"];
 
 // Comprueba (y recuerda) qué imágenes están publicadas.
 const vistas = new Map<string, { ok: boolean; hasta: number }>();
@@ -117,11 +118,30 @@ ${contenido}
 </td></tr></table>`;
 }
 
-function boton(d: Data, href: string, archivo: string, label: string, dorado = false): string {
-  const dentro = d.imagenes
-    ? `<a href="${esc(href)}" target="_blank" style="display:block;color:${C.goldLight};text-decoration:none;">${imagen(archivo, label, 250, 45, 17)}</a>`
-    : `<table role="presentation" width="280" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="${dorado ? C.gold : C.card}" style="background-color:${dorado ? C.gold : C.card};border:1px solid ${C.gold};padding:14px 10px;"><a href="${esc(href)}" target="_blank" style="display:block;font-family:${SANS};font-size:16px;line-height:20px;font-weight:bold;color:${dorado ? C.bg : C.goldLight};text-decoration:none;">${esc(label)}</a></td></tr></table>`;
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 10px 12px;">${dentro}</td></tr></table>`;
+type Enlace = { href: string; archivo: string; label: string };
+
+/** Enlaces como medallones redondos, dos por renglón (o uno centrado). Sin imágenes: lista de texto. */
+function enlaces(d: Data, lista: Enlace[]): string {
+  if (!d.imagenes) {
+    return panel(lista.map((e) =>
+      `<div class="t" style="padding:8px 0;text-align:center;"><a href="${esc(e.href)}" target="_blank" class="t" style="font-family:${SANS};font-size:17px;line-height:26px;color:${C.white};text-decoration:underline;">${esc(e.label)}</a></div>`
+    ).join(""));
+  }
+  let html = "";
+  for (let i = 0; i < lista.length; i += 2) {
+    const par = lista.slice(i, i + 2);
+    html += `<table role="presentation" width="${par.length * 50}%" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr>${
+      par.map((e, k) =>
+        `<td width="${100 / par.length}%" align="center" valign="top" style="padding:0 0 14px;"><a href="${esc(e.href)}" target="_blank" title="${esc(e.label)}" style="display:block;color:${C.goldLight};text-decoration:none;">${imagen(e.archivo, e.label, 300, 215, 18)}</a>${unico(d, `${i + k}`)}</td>`
+      ).join("")
+    }</tr></table>`;
+  }
+  return html;
+}
+
+/** Texto invisible y distinto en cada correo: Gmail oculta (•••) lo que se repite entre mensajes. */
+function unico(d: Data, n: string): string {
+  return `<div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:${C.bg};">${d.folio}-${n}</div>`;
 }
 
 function detalles(d: Data): string {
@@ -194,18 +214,21 @@ export function guestHtml(d: Data): string {
   return shell("Tu asistencia quedó confirmada. ¡Te esperamos!", `
 ${encabezado(d, "correo-si.jpg", "¡Te esperamos!")}
 ${saludo(d)}
+${unico(d, "d")}
 ${detalles(d)}
-${boton(d, EVENTO.mapa, "correo-b-mapa.png", "Ver mapa", true)}
-${boton(d, GCAL, "correo-b-calendario.png", "Agregar al calendario")}
-${d.playlistUrl ? boton(d, d.playlistUrl, "correo-b-playlist.png", "Escuchar la playlist") : ""}
-${boton(d, EVENTO.invitacion, "correo-b-invitacion.png", "Ver la invitación")}`);
+${enlaces(d, [
+    { href: EVENTO.mapa, archivo: "correo-m-mapa.jpg", label: "Ver mapa" },
+    { href: GCAL, archivo: "correo-m-calendario.jpg", label: "Agregar al calendario" },
+    ...(d.playlistUrl ? [{ href: d.playlistUrl, archivo: "correo-m-playlist.jpg", label: "Escuchar la playlist" }] : []),
+    { href: EVENTO.invitacion, archivo: "correo-m-invitacion.jpg", label: "Ver la invitación" },
+  ])}`);
 }
 
 export function declineHtml(d: Data): string {
   return shell("Gracias por avisarnos.", `
 ${encabezado(d, "correo-no.jpg", "Te extrañaremos")}
 ${saludo(d)}
-${boton(d, EVENTO.invitacion, "correo-b-invitacion.png", "Ver la invitación")}`);
+${enlaces(d, [{ href: EVENTO.invitacion, archivo: "correo-m-invitacion.jpg", label: "Ver la invitación" }])}`);
 }
 
 export function adminHtml(d: Data): string {

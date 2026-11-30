@@ -139,10 +139,11 @@
     var btn = $("#sonido"), txt = $("#sonido-txt");
     var AC = window.AudioContext || window.webkitAudioContext;
     var ARCHIVO = "assets/audio/cascabeles.mp3";
-    var VOLUMEN = 0.8;       // ✏️ volumen general (0 a 1)
+    var VOLUMEN = 1.2;       // ✏️ volumen general (1 = original; máximo recomendado 1.5)
     // ✏️ tramo que se repite (segundos). Si cambias el mp3, ajusta estos valores.
     var INICIO = 0.9, DURACION = 4.2, CRUCE = 0.12, GOLPE = 0.62;
-    var ctx = null, gain = null, audio = null, cargando = null, src = null, on = false, offTimer = null;
+    var ctx = null, gain = null, audio = null, cargando = null, src = null, on = false, offTimer = null, tag = null, respaldo = false, vigia = null;
+    var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
     if (!btn) return { ring: function () {} };
     if (!AC) { btn.hidden = true; return { ring: function () {} }; }
@@ -183,10 +184,57 @@
       gain.gain.setValueAtTime(gain.gain.value, t);
       gain.gain.linearRampToValueAtTime(v, t + s);
     }
+    // Se ejecuta dentro del toque: los celulares solo permiten audio si nace de un toque.
+    function desbloquear() {
+      // iPhone: que suene como música, aunque el interruptor esté en silencio
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* no disponible */ }
+      var b = ctx.createBuffer(1, 1, ctx.sampleRate), s0 = ctx.createBufferSource();
+      s0.buffer = b; s0.connect(ctx.destination); s0.start();
+      if (!tag) {
+        tag = new Audio();
+        tag.setAttribute("playsinline", "");
+      }
+      if (!respaldo) {
+        tag.src = silencio();
+        tag.loop = IOS && !navigator.audioSession;
+        tag.play().catch(function () { /* sin respaldo */ });
+      }
+    }
+    // WAV mudo de medio segundo
+    var mudo = "";
+    function silencio() {
+      if (mudo) return mudo;
+      var n = 4000, d = new Uint8Array(44 + n), v = new DataView(d.buffer);
+      "RIFF....WAVEfmt ................data....".split("").forEach(function (c, i) { d[i] = c.charCodeAt(0); });
+      v.setUint32(4, 36 + n, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+      v.setUint32(40, n, true);
+      d.fill(128, 44);
+      mudo = URL.createObjectURL(new Blob([d], { type: "audio/wav" }));
+      return mudo;
+    }
+    // Plan B: si el audio principal no arranca, se reproduce el mp3 directo
+    function usarRespaldo() {
+      if (!on || !tag) { if (on) falla(); return; }
+      respaldo = true;
+      tag.src = ARCHIVO;
+      tag.loop = true;
+      tag.play().catch(falla);
+    }
+    function falla() {
+      if (!on) return;
+      respaldo = false;
+      pinta(false);
+      pause();
+      txt.textContent = "Sin audio";
+    }
     function play() {
       clearTimeout(offTimer);
-      Promise.all([ctx.resume(), cargar()]).then(function () {
-        if (!on || document.hidden) return;
+      clearTimeout(vigia);
+      if (respaldo) { tag.loop = true; tag.play().catch(falla); return; }
+      ctx.resume().catch(function () { /* lo revisa el vigía */ });
+      cargar().then(function () {
+        if (!on || document.hidden || respaldo) return;
         if (!src) {
           src = ctx.createBufferSource();
           src.buffer = audio.bucle;
@@ -195,18 +243,23 @@
           src.start();
         }
         rampa(VOLUMEN, 0.7);
-      }).catch(function () {
-        pinta(false);
-        txt.textContent = "Sin audio";
-      });
+        vigia = setTimeout(function () {
+          if (on && !document.hidden && ctx.state !== "running") usarRespaldo();
+        }, 1200);
+      }).catch(usarRespaldo);
     }
+    // Silenciar corta todo en el momento; no depende de temporizadores
     function pause() {
-      rampa(0, 0.35);
+      clearTimeout(vigia);
       clearTimeout(offTimer);
-      offTimer = setTimeout(function () {
-        if (src) { src.stop(); src.disconnect(); src = null; }
-        ctx.suspend();
-      }, 400);
+      if (tag) { tag.loop = false; tag.pause(); }
+      var viejo = src;
+      src = null;
+      if (viejo) {
+        rampa(0, 0.15);
+        try { viejo.stop(ctx.currentTime + 0.16); } catch (e) { viejo.disconnect(); }
+      }
+      offTimer = setTimeout(function () { if (!src) ctx.suspend(); }, 400);
     }
     function pinta(v) {
       on = v;
@@ -220,9 +273,13 @@
         gain = ctx.createGain();
         gain.gain.value = 0;
         gain.connect(ctx.destination);
+        // una llamada u otra app puede cortar el audio: se retoma al tocar la página
+        document.addEventListener("pointerup", function () {
+          if (on && !respaldo && ctx.state !== "running") ctx.resume().catch(function () {});
+        });
       }
       pinta(!on);
-      if (on) play(); else pause();
+      if (on) { desbloquear(); play(); } else pause();
     });
     document.addEventListener("visibilitychange", function () {
       if (!on) return;
@@ -250,12 +307,11 @@
     var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     var parts = [], raf = null, w = 0, h = 0, dpr = 1;
     var COPOS = [copo(0), copo(1), copo(2)], HALO = halo();
-    var NITIDO = new Image(), SUAVE = new Image();
+    var SUAVE = new Image();     // cascabeles desenfocados
     if (!mq.matches) cargarImg();
 
     function cargarImg() {
-      if (NITIDO.src) return;
-      NITIDO.src = "assets/img/cascabeles.webp";
+      if (SUAVE.src) return;
       SUAVE.src = "assets/img/cascabeles-suave.webp";
     }
     function lienzo(n) { var c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -303,16 +359,16 @@
         img: COPOS[Math.floor(Math.random() * 3)]
       };
     }
-    // Carriles: [posición x, tamaño, opacidad, velocidad, desenfocado]
+    // Carriles: [posición x, tamaño, opacidad, velocidad, se puede tocar]
     function carriles() {
       return w >= 900 ? [
-        [0.07, 124, 0.9, 0.42, 0], [0.93, 136, 0.9, 0.46, 0],
-        [0.15, 70, 0.5, 0.26, 1], [0.86, 64, 0.48, 0.24, 1],
-        [0.005, 250, 0.42, 0.7, 1], [0.985, 270, 0.4, 0.74, 1],
-        [0.33, 48, 0.2, 0.18, 1], [0.68, 52, 0.2, 0.2, 1]
+        [0.07, 170, 0.72, 0.42, 1], [0.93, 186, 0.72, 0.46, 1],
+        [0.15, 92, 0.5, 0.26, 1], [0.86, 84, 0.48, 0.24, 1],
+        [0.005, 310, 0.46, 0.7, 1], [0.985, 330, 0.44, 0.74, 1],
+        [0.33, 62, 0.2, 0.18, 0], [0.68, 66, 0.2, 0.2, 0]
       ] : [
-        [0.04, 84, 0.72, 0.36, 0], [0.97, 92, 0.72, 0.4, 0],
-        [0.9, 46, 0.34, 0.22, 1], [0.12, 42, 0.3, 0.2, 1]
+        [0.04, 116, 0.62, 0.36, 1], [0.97, 124, 0.62, 0.4, 1],
+        [0.9, 60, 0.34, 0.22, 0], [0.12, 56, 0.3, 0.2, 0]
       ];
     }
     function init() {
@@ -323,7 +379,7 @@
       for (i = 0; i < copos; i++) parts.push(nieve("copo", true));
       // los cascabeles, de lejos a cerca
       carriles().map(function (c, n) {
-        return { k: "bell", x0: c[0] * w, x: c[0] * w, y: ((n * 0.618 + 0.1) % 1) * (h + 300) - 150, r: c[1], a: c[2], vy: c[3], suave: c[4], sway: n * 1.7, shake: 0 };
+        return { k: "bell", x0: c[0] * w, x: c[0] * w, y: ((n * 0.618 + 0.1) % 1) * (h + 300) - 150, r: c[1], a: c[2], vy: c[3], toca: c[4], sway: n * 1.7, shake: 0 };
       }).sort(function (a, b) { return a.vy - b.vy; }).forEach(function (b) { parts.push(b); });
     }
     function bell(p) {
@@ -331,8 +387,7 @@
       p.y += p.vy;
       p.x = p.x0 + Math.sin(p.sway * 0.45) * p.r * 0.14;
       if (p.y > h + p.r) { p.y = -p.r - Math.random() * h * 0.35; p.shake = 0; }
-      var img = p.suave ? SUAVE : NITIDO;
-      if (!img.complete || !img.naturalWidth) return;
+      if (!SUAVE.complete || !SUAVE.naturalWidth) return;
       var brillo = p.shake > 0 ? 1 : 0.75 + Math.sin(p.sway * 1.3) * 0.25;
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = p.a * 0.5 * brillo;
@@ -342,7 +397,7 @@
       ctx.globalAlpha = p.shake > 0 ? 1 : p.a;
       ctx.translate(p.x, p.y - p.r * 0.24);      // se mece desde el nudo del moño
       ctx.rotate(Math.sin(p.sway) * 0.1 + Math.sin(p.shake * 0.9) * p.shake * 0.009);
-      ctx.drawImage(img, -p.r / 2, -p.r * 0.26, p.r, p.r);
+      ctx.drawImage(SUAVE, -p.r / 2, -p.r * 0.26, p.r, p.r);
       ctx.restore();
       if (p.shake > 0) p.shake = Math.max(0, p.shake - 0.5);
     }
@@ -380,9 +435,9 @@
       if (!raf || (ev.target.closest && ev.target.closest("a,button,input,textarea,label,.card,.spx"))) return;
       for (var i = parts.length - 1; i >= 0; i--) {
         var p = parts[i];
-        if (p.k === "bell" && !p.suave && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < p.r * 0.5) {
+        if (p.k === "bell" && p.toca && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < p.r * 0.42) {
           p.shake = 30;
-          cascabeles.ring(1 + (130 - p.r) / 500);
+          cascabeles.ring(1 + (170 - p.r) / 700);
           break;
         }
       }
@@ -755,13 +810,12 @@
       btn.disabled = back.disabled = true;
       btn.textContent = "Enviando…";
       aviso("");
-      api("rsvp", datos).then(function (d) {
+      api("rsvp", datos).then(function () {
         var done = el("div", "rsvp-done");
         done.setAttribute("tabindex", "-1");
         done.appendChild(el("h3", null, si ? "¡Te esperamos, " + p.nombre.split(" ")[0] + "!" : "Gracias por avisarnos, " + p.nombre.split(" ")[0]));
-        if (si && d.pase) done.appendChild(el("p", "pass", d.pase));
         done.appendChild(el("p", null, si
-          ? "Enviamos tu Pase Digital a " + datos.correo + ". Si no lo ves, revisa spam o promociones."
+          ? "Tu asistencia quedó confirmada. Enviamos los detalles a " + datos.correo + ". Si no los ves, revisa spam o promociones."
           : "Te extrañaremos. Enviamos la confirmación a " + datos.correo + "."));
         form.innerHTML = "";
         form.appendChild(done);

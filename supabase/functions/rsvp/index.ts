@@ -4,7 +4,7 @@
 //   ADMIN_EMAIL          correo que recibe las confirmaciones (y remitente verificado en Brevo)
 // Opcionales:
 //   BREVO_SENDER_EMAIL   remitente si es distinto de ADMIN_EMAIL
-//   SPOTIFY_PLAYLIST_ID  para incluir el botón de la playlist en el pase
+//   SPOTIFY_PLAYLIST_ID  para incluir el botón de la playlist en el correo
 
 import { clientIp, guard, json, rateLimit, readJson, str } from "../_shared/http.ts";
 import { borrar, guardar, idsQueRespondieron } from "../_shared/registro.ts";
@@ -83,8 +83,8 @@ Deno.serve(async (req) => {
   // Acepta el ID o el link completo de la playlist
   const playlistId = Deno.env.get("SPOTIFY_PLAYLIST_ID")?.trim().replace(/^.*playlist[/:]/, "").replace(/\?.*$/, "");
   const playlistUrl = playlistId ? `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}` : "";
-  const pase = "POS-" + crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
-  const data = { asiste, nombre, correo, mensaje, invitados, nombresInvitados, pase, playlistUrl, imagenes: await imagenesPublicadas() };
+  const folio = crypto.randomUUID(); // interno: identifica este intento en la tabla (columna pase)
+  const data = { asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas() };
 
   const toAdmin = {
     sender,
@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
     sender,
     to: [{ email: correo, name: nombre }],
     replyTo: { email: admin },
-    subject: asiste ? `Tu Pase Digital · ${EVENTO.nombre}` : `Gracias por avisarnos · ${EVENTO.nombre}`,
+    subject: asiste ? `¡Te esperamos! · ${EVENTO.nombre}` : `Gracias por avisarnos · ${EVENTO.nombre}`,
     htmlContent: asiste ? guestHtml(data) : declineHtml(data),
     textContent: guestText(data),
   };
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
   // 1) Se aparta el lugar: si ya había respuesta, la base de datos lo impide.
   try {
     const nuevo = await guardar({
-      id, nombre, asistencia: asiste ? "si" : "no", acompanante: nombresInvitados.join(", "), correo, mensaje, pase,
+      id, nombre, asistencia: asiste ? "si" : "no", acompanante: nombresInvitados.join(", "), correo, mensaje, pase: folio,
     });
     if (!nuevo) {
       return json(req, 409, { error: `Ya tenemos una respuesta de ${nombre}. Si no fuiste tú o quieres cambiarla, avísale a la organización.` });
@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
   const g = await sendBrevo(apiKey, toGuest);
   if (!g.ok) {
     console.error("Brevo invitado", g.status, g.detail);
-    await borrar(id, pase).catch((e) => console.error("registro: borrado", e));
+    await borrar(id, folio).catch((e) => console.error("registro: borrado", e));
     return json(req, 502, { error: "No pudimos enviar el correo." });
   }
   // 3) Aviso a la organización; si falla, la respuesta ya quedó guardada en la tabla.
@@ -129,7 +129,7 @@ Deno.serve(async (req) => {
     console.error("Brevo organización", a.status, a.detail);
   }
 
-  return json(req, 200, { ok: true, pase: asiste ? pase : null });
+  return json(req, 200, { ok: true });
 });
 
 async function sendBrevo(apiKey: string, payload: unknown) {

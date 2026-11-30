@@ -289,7 +289,6 @@ header, main, footer { position: relative; z-index: 1; }
 .rsvp-done:focus { outline: none; }
 .rsvp-done h3 { font-size: clamp(2.3rem, 9vw, 3.2rem); color: var(--gold-300); margin-bottom: .6rem; overflow-wrap: anywhere; }
 .rsvp-done p { overflow-wrap: anywhere; }
-.rsvp-done .pass { display: inline-block; margin: 10px 0 14px; padding: 10px 26px; border: 1px dashed var(--gold-400); color: var(--gold-300); font-weight: 700; letter-spacing: .16em; }
 
 /* ---------- Footer ---------- */
 .footer { text-align: center; padding: 40px var(--gutter) 88px; }
@@ -303,7 +302,7 @@ header, main, footer { position: relative; z-index: 1; }
 .sound:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 3px; }
 
 /* ---------- Tablet / escritorio ---------- */
-@media (max-width: 599px) { .sound { padding: 0; width: 48px; justify-content: center; } .sound span { display: none; } }
+@media (max-width: 599px) { .sound { min-height: 44px; padding: 0 14px 0 11px; font-size: .75rem; } }
 @media (min-width: 600px) {
   :root { --gutter: 24px; }
   .actions { flex-direction: row; justify-content: center; }

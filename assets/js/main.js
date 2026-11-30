@@ -12,8 +12,8 @@
     inicio: new Date("2026-12-19T18:00:00-06:00"),
     fin: new Date("2026-12-20T01:00:00-06:00"),
     titulo: "Posada Desarrollo 2026",
-    lugar: "Paseo Murazano 3577, Lomas del Paseo Residencial Sector II",
-    mapa: "https://maps.app.goo.gl/GyfLFKH36MazwqAb8",
+    lugar: "Paseo Murazano 3577, Lomas del Paseo, Monterrey, N.L.",
+    mapa: "https://www.google.com/maps/search/?api=1&query=Paseo%20Murazano%203577%2C%20Lomas%20del%20Paseo%2C%20Monterrey%2C%20N.L.",
     invitacion: "https://anagatuna.github.io/InvitacionPosada26/"
   };
 
@@ -95,43 +95,6 @@
     });
     $("#btn-gcal").href = "https://calendar.google.com/calendar/render?" + params.toString() +
       "&dates=" + fmt(CONFIG.inicio) + "/" + fmt(CONFIG.fin);
-  })();
-
-  /* ---------------- Tarjetas de minijuegos ---------------- */
-  (function flips() {
-    var wrap = $("#flips");
-    var data = window.ACTIVIDADES || [];
-    data.forEach(function (a) {
-      var card = el("button", "flip");
-      card.type = "button";
-      card.setAttribute("aria-pressed", "false");
-      card.setAttribute("aria-label", a.titulo + ": ver dinámica");
-
-      var inner = el("div", "flip__inner");
-      var front = el("div", "flip__face flip__front");
-      front.appendChild(el("span", "flip__icon", a.icono || "✦"));
-      if (a.ronda) front.appendChild(el("span", "flip__round", a.ronda));
-      front.appendChild(el("h3", "flip__title", a.titulo));
-      if (a.frase) front.appendChild(el("p", "flip__tag", a.frase));
-
-      var back = el("div", "flip__face flip__back");
-      back.appendChild(el("h3", null, a.titulo));
-      back.appendChild(el("p", "flip__desc", a.descripcion || ""));
-      if (a.detalles && a.detalles.length) {
-        var ul = el("ul", "flip__meta");
-        a.detalles.forEach(function (d) { ul.appendChild(el("li", null, d)); });
-        back.appendChild(ul);
-      }
-
-      inner.appendChild(front);
-      inner.appendChild(back);
-      card.appendChild(inner);
-      card.addEventListener("click", function () {
-        var on = card.classList.toggle("is-flipped");
-        card.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-      wrap.appendChild(card);
-    });
   })();
 
   /* ---------------- Audio: assets/audio/cascabeles.mp3 en bucle ---------------- */
@@ -362,13 +325,14 @@
     // Carriles: [posición x, tamaño, opacidad, velocidad, se puede tocar]
     function carriles() {
       return w >= 900 ? [
-        [0.07, 170, 0.72, 0.42, 1], [0.93, 186, 0.72, 0.46, 1],
-        [0.15, 92, 0.5, 0.26, 1], [0.86, 84, 0.48, 0.24, 1],
-        [0.005, 310, 0.46, 0.7, 1], [0.985, 330, 0.44, 0.74, 1],
-        [0.33, 62, 0.2, 0.18, 0], [0.68, 66, 0.2, 0.2, 0]
+        [0.05, 150, 0.56, 0.36, 1], [0.95, 158, 0.56, 0.38, 1],
+        [0.13, 112, 0.5, 0.29, 1], [0.87, 120, 0.5, 0.3, 1],
+        [0.21, 76, 0.4, 0.21, 1], [0.79, 82, 0.4, 0.22, 1],
+        [0.02, 66, 0.4, 0.22, 1], [0.985, 68, 0.4, 0.23, 1],
+        [0.34, 56, 0.2, 0.17, 0], [0.66, 58, 0.2, 0.18, 0]
       ] : [
-        [0.04, 116, 0.62, 0.36, 1], [0.97, 124, 0.62, 0.4, 1],
-        [0.9, 60, 0.34, 0.22, 0], [0.12, 56, 0.3, 0.2, 0]
+        [0.06, 92, 0.5, 0.31, 1], [0.94, 100, 0.5, 0.33, 1],
+        [0.86, 64, 0.34, 0.22, 0], [0.15, 50, 0.3, 0.19, 0]
       ];
     }
     function init() {
@@ -437,7 +401,7 @@
         var p = parts[i];
         if (p.k === "bell" && p.toca && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < p.r * 0.42) {
           p.shake = 30;
-          cascabeles.ring(1 + (170 - p.r) / 700);
+          cascabeles.ring(1 + (150 - p.r) / 500);
           break;
         }
       }
@@ -625,7 +589,7 @@
   /* ---------------- RSVP por pasos ---------------- */
   (function rsvp() {
     var form = $("#rsvp-form");
-    var people = $("#people");
+    var sel = $("#f-persona"), nota = $("#persona-nota"), otra = $("#persona-reintentar");
     var msg = $("#rsvp-msg"), btn = $("#rsvp-btn"), back = $("#rsvp-back");
     var acomp = $("#f-acomp"), correo = $("#f-correo"), mensaje = $("#f-mensaje"), ok = $("#f-ok"), sug = $("#sugerencia");
     var loadedAt = Date.now(), paso = 1, lista = [], enviando = false;
@@ -636,49 +600,47 @@
 
     function val(n) { var r = form.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : ""; }
     function limpio(s) { return s.replace(/\s+/g, " ").trim(); }
-    function persona() { var id = val("persona"); return lista.filter(function (p) { return p.id === id; })[0] || null; }
+    function persona() { var id = sel.value; return lista.filter(function (p) { return p.id === id; })[0] || null; }
     function llevaAcomp() { var p = persona(); return !!(p && p.lugares > 0 && val("asistencia") === "si" && val("plus") === "si"); }
     function err(id, text, input) {
       $("#e-" + id).textContent = text || "";
+      if (id === "persona") input = sel;
       if (input) { if (text) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); }
       return !text;
     }
     function aviso(text) { msg.textContent = text || ""; msg.className = "form-msg" + (text ? " err" : ""); }
 
     /* ---- Lista de participantes ---- */
+    function opcion(v, text, off) {
+      var o = el("option", null, text);
+      o.value = v;
+      o.disabled = !!off;
+      return o;
+    }
     function cargar() {
-      people.innerHTML = "";
-      var m = el("p", "people__msg", "Cargando lista…");
-      m.setAttribute("role", "status");
-      people.appendChild(m);
-      btn.disabled = true;
+      sel.innerHTML = "";
+      sel.appendChild(opcion("", "Cargando lista…"));
+      sel.disabled = btn.disabled = true;
+      otra.hidden = true;
+      nota.textContent = "";
       api("rsvp", { action: "lista" }).then(function (d) {
         if (!d.personas || !d.personas.length) throw new Error("lista vacía");
         lista = d.personas;
-        people.innerHTML = "";
-        lista.forEach(function (p) {
-          var l = el("label", "person"), i = el("input"), s = el("span");
-          i.type = "radio"; i.name = "persona"; i.value = p.id;
-          var mono = el("i", null, p.nombre.charAt(0));
-          mono.setAttribute("aria-hidden", "true");
-          s.appendChild(mono);
-          s.appendChild(el("b", null, p.nombre));
-          if (p.respondio) { i.disabled = true; l.className += " is-listo"; s.appendChild(el("small", null, "✓ Ya respondió")); }
-          else if (p.lugares) s.appendChild(el("small", null, "+" + p.lugares + " acompañante"));
-          l.appendChild(i); l.appendChild(s);
-          people.appendChild(l);
-        });
-        btn.disabled = lista.every(function (p) { return p.respondio; });
-        if (btn.disabled) aviso("Ya recibimos todas las respuestas. ¡Gracias!");
+        sel.innerHTML = "";
+        sel.appendChild(opcion("", "Elige tu nombre…"));
+        lista.forEach(function (p) { sel.appendChild(opcion(p.id, p.nombre + (p.respondio ? " — ya respondió" : ""), p.respondio)); });
+        sel.value = "";
+        var todos = lista.every(function (p) { return p.respondio; });
+        sel.disabled = btn.disabled = todos;
+        if (todos) nota.textContent = "Ya recibimos todas las respuestas. ¡Gracias!";
       }).catch(function () {
-        people.innerHTML = "";
-        people.appendChild(el("p", "people__msg", "No pudimos cargar la lista. Revisa tu conexión."));
-        var r = el("button", "btn btn--outline", "Reintentar");
-        r.type = "button"; r.style.gridColumn = "1 / -1"; r.style.justifySelf = "center";
-        r.addEventListener("click", cargar);
-        people.appendChild(r);
+        sel.innerHTML = "";
+        sel.appendChild(opcion("", "Lista no disponible"));
+        nota.textContent = "No pudimos cargar la lista. Revisa tu conexión.";
+        otra.hidden = false;
       });
     }
+    otra.addEventListener("click", cargar);
 
     /* ---- Cambios en vivo ---- */
     function sync() {
@@ -686,6 +648,7 @@
       $("#plus").hidden = !(p && p.lugares > 0 && si);
       $("#plus-field").hidden = !llevaAcomp();
       if (p) $("#hola").textContent = p.nombre.split(" ")[0] + ", ¿nos acompañas?";
+      nota.textContent = !p ? "" : p.lugares ? "Tu invitación incluye un acompañante." : "Invitación personal.";
     }
     form.addEventListener("change", function (ev) {
       var n = ev.target.name;
@@ -741,7 +704,7 @@
     /* ---- Pasos ---- */
     function valida(n) {
       var bien = true, foco = null;
-      if (n === 1 && !persona()) { bien = err("persona", "Elige tu nombre para continuar."); foco = people.querySelector("input:not(:disabled)"); }
+      if (n === 1 && !persona()) { bien = err("persona", "Elige tu nombre para continuar."); foco = sel; }
       if (n === 2) {
         if (!val("asistencia")) { bien = err("asistencia", "Dinos si asistirás."); foco = form.querySelector('[name="asistencia"]'); }
         else if (!$("#plus").hidden && !val("plus")) { bien = err("plus", "Dinos si vas con acompañante."); foco = form.querySelector('[name="plus"]'); }

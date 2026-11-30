@@ -9,7 +9,7 @@
 import { clientIp, guard, json, rateLimit, readJson, str } from "../_shared/http.ts";
 import { borrar, guardar, idsQueRespondieron } from "../_shared/registro.ts";
 import { INVITADOS } from "../_shared/invitados.ts";
-import { adminHtml, adminText, declineHtml, EVENTO, guestHtml, guestText, imagenesPublicadas } from "./correos.ts";
+import { adminHtml, adminText, declineHtml, EVENTO, guestHtml, guestText, imagenesPublicadas, saludoPublicado } from "./correos.ts";
 
 const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 const NOMBRE_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*( [A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*)+$/;
@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
   const playlistId = Deno.env.get("SPOTIFY_PLAYLIST_ID")?.trim().replace(/^.*playlist[/:]/, "").replace(/\?.*$/, "");
   const playlistUrl = playlistId ? `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}` : "";
   const folio = crypto.randomUUID(); // interno: identifica este intento en la tabla (columna pase)
-  const data = { asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas() };
+  const data = { id, asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas(), saludo: await saludoPublicado(id, asiste, invitados > 0) };
 
   const toAdmin = {
     sender,

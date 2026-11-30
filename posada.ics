@@ -10,8 +10,9 @@ DTSTART:20261220T000000Z
 DTEND:20261220T070000Z
 SUMMARY:Posada Desarrollo 2026
 DESCRIPTION:Dress code: Fancy / Elegante.\nInvitación: https://anagatuna.github.io/InvitacionPosada26/
-LOCATION:Paseo Murazano 3577\, Lomas del Paseo Residencial Sector II
-URL:https://maps.app.goo.gl/GyfLFKH36MazwqAb8
+LOCATION:Paseo Murazano 3577\, Lomas del Paseo\, Monterrey\, N.L.
+URL:https://www.google.com/maps/search/?api=1&query=Paseo%20Murazano%2
+ 03577%2C%20Lomas%20del%20Paseo%2C%20Monterrey%2C%20N.L.
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Posada Desarrollo 2026

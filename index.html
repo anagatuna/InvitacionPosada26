@@ -101,7 +101,7 @@
           src="https://www.google.com/maps?q=Paseo+Murazano+3577,+Lomas+del+Paseo,+Monterrey,+N.L.&output=embed"
           loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       </div>
-      <p class="center"><a class="link" href="https://maps.app.goo.gl/GyfLFKH36MazwqAb8" target="_blank" rel="noopener">Abrir en Google Maps ↗</a></p>
+      <p class="center"><a class="link" href="https://www.google.com/maps/search/?api=1&amp;query=Paseo%20Murazano%203577%2C%20Lomas%20del%20Paseo%2C%20Monterrey%2C%20N.L." target="_blank" rel="noopener">Abrir en Google Maps ↗</a></p>
     </section>
 
     <!-- ============ RECEPCIÓN ============ -->
@@ -137,16 +137,6 @@
           <p class="muted">Selección de tintos y blancos durante toda la velada.</p>
         </article>
       </div>
-    </section>
-
-    <!-- ============ ACTIVIDADES ============ -->
-    <section class="section section--wine" id="actividades" aria-labelledby="t-actividades">
-      <p class="eyebrow">Actividades</p>
-      <h2 class="section__title" id="t-actividades">Minijuegos</h2>
-      <p class="section__lead">Estilo <em>Mario Party</em>: rondas rápidas, equipos y estrellas en juego.
-        <span class="hint-hover">Pasa el mouse</span><span class="hint-tap">Toca</span> cada tarjeta para ver la dinámica.</p>
-      <!-- Las tarjetas se generan desde assets/js/actividades.js -->
-      <div class="flips" id="flips"></div>
     </section>
 
     <!-- ============ MÚSICA ============ -->
@@ -211,8 +201,14 @@
 
         <!-- Paso 1 · La lista viene de supabase/functions/_shared/invitados.ts -->
         <fieldset class="step" data-step="1">
-          <legend tabindex="-1">Elige tu nombre</legend>
-          <div class="people" id="people"><p class="people__msg" role="status">Cargando lista…</p></div>
+          <legend tabindex="-1" id="l-persona">¿Quién eres?</legend>
+          <div class="field people" id="people">
+            <select id="f-persona" name="persona" aria-labelledby="l-persona" aria-describedby="e-persona persona-nota" autocomplete="off" disabled>
+              <option value="">Cargando lista…</option>
+            </select>
+            <p class="people__nota" id="persona-nota" aria-live="polite"></p>
+            <button class="btn btn--outline" id="persona-reintentar" type="button" hidden>Reintentar</button>
+          </div>
           <p class="err" id="e-persona" role="alert"></p>
         </fieldset>
 
@@ -285,7 +281,6 @@
     <p class="muted">Te esperamos para brindar juntos.</p>
   </footer>
 
-  <script src="assets/js/actividades.js"></script>
   <script src="assets/js/main.js"></script>
 </body>
 </html>

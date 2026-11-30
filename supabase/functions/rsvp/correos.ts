@@ -15,7 +15,7 @@ export const EVENTO = {
   hora: "6:00 PM – 1:00 AM",
   lugar: "Paseo Murazano 3577",
   lugar2: "Lomas del Paseo Residencial, Sector II",
-  mapa: "https://maps.app.goo.gl/GyfLFKH36MazwqAb8",
+  mapa: "https://www.google.com/maps/search/?api=1&query=Paseo%20Murazano%203577%2C%20Lomas%20del%20Paseo%2C%20Monterrey%2C%20N.L.",
   invitacion: "https://anagatuna.github.io/InvitacionPosada26/",
   dress: "Fancy / Elegante",
 };
@@ -26,12 +26,13 @@ const GCAL =
     action: "TEMPLATE",
     text: EVENTO.nombre,
     details: `Dress code: ${EVENTO.dress}\nMapa: ${EVENTO.mapa}`,
-    location: `${EVENTO.lugar}, ${EVENTO.lugar2}`,
+    location: `${EVENTO.lugar}, Lomas del Paseo, Monterrey, N.L.`,
     ctz: "America/Monterrey",
   }).toString() +
   "&dates=20261220T000000Z/20261220T070000Z";
 
 export type Data = {
+  id: string;
   asiste: boolean;
   nombre: string;
   correo: string;
@@ -40,6 +41,7 @@ export type Data = {
   nombresInvitados: string[];
   playlistUrl: string;
   imagenes: boolean; // false = las imágenes no están publicadas: se usa texto
+  saludo: boolean; // true = existe la imagen con el saludo de esta persona
 };
 
 const C = {
@@ -52,21 +54,30 @@ const C = {
 const SERIF = "Georgia, 'Times New Roman', serif";
 const SANS = "Andika, 'Segoe UI', Verdana, Arial, sans-serif";
 const IMG = EVENTO.invitacion + "assets/img/";
-const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-detalles.jpg", "correo-mapa.png", "correo-calendario.png", "correo-playlist.png", "correo-invitacion.png"];
+const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento.jpg", "correo-b-mapa.png", "correo-b-calendario.png", "correo-b-playlist.png", "correo-b-invitacion.png"];
 
-// Comprueba (y recuerda) que las imágenes de los correos estén publicadas.
-let imagenes: { ok: boolean; hasta: number } | null = null;
-export async function imagenesPublicadas(): Promise<boolean> {
-  if (imagenes && imagenes.hasta > Date.now()) return imagenes.ok;
+// Comprueba (y recuerda) qué imágenes están publicadas.
+const vistas = new Map<string, { ok: boolean; hasta: number }>();
+async function publicada(archivo: string): Promise<boolean> {
+  const v = vistas.get(archivo);
+  if (v && v.hasta > Date.now()) return v.ok;
   let ok = false;
   try {
-    const r = await Promise.all(ARCHIVOS.map((n) => fetch(IMG + n, { method: "HEAD", signal: AbortSignal.timeout(3000) })));
-    ok = r.every((x) => x.ok);
+    ok = (await fetch(IMG + archivo, { method: "HEAD", signal: AbortSignal.timeout(3000) })).ok;
   } catch {
     ok = false;
   }
-  imagenes = { ok, hasta: Date.now() + (ok ? 3_600_000 : 60_000) };
+  vistas.set(archivo, { ok, hasta: Date.now() + (ok ? 3_600_000 : 60_000) });
   return ok;
+}
+export async function imagenesPublicadas(): Promise<boolean> {
+  return (await Promise.all(ARCHIVOS.map(publicada))).every(Boolean);
+}
+export function saludoPublicado(id: string, asiste: boolean, acompanante: boolean): Promise<boolean> {
+  return publicada(archivoSaludo(id, asiste, acompanante));
+}
+function archivoSaludo(id: string, asiste: boolean, acompanante: boolean): string {
+  return `correo-p-${id}-${asiste ? (acompanante ? "si2" : "si") : "no"}.jpg`;
 }
 
 // Se repite en línea y en <style>: así el fondo se conserva donde el cliente sí lee estilos.
@@ -108,19 +119,19 @@ ${contenido}
 
 function boton(d: Data, href: string, archivo: string, label: string, dorado = false): string {
   const dentro = d.imagenes
-    ? `<a href="${esc(href)}" target="_blank" style="display:block;color:${C.goldLight};text-decoration:none;">${imagen(archivo, label, 320, 58, 17)}</a>`
+    ? `<a href="${esc(href)}" target="_blank" style="display:block;color:${C.goldLight};text-decoration:none;">${imagen(archivo, label, 250, 45, 17)}</a>`
     : `<table role="presentation" width="280" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="${dorado ? C.gold : C.card}" style="background-color:${dorado ? C.gold : C.card};border:1px solid ${C.gold};padding:14px 10px;"><a href="${esc(href)}" target="_blank" style="display:block;font-family:${SANS};font-size:16px;line-height:20px;font-weight:bold;color:${dorado ? C.bg : C.goldLight};text-decoration:none;">${esc(label)}</a></td></tr></table>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 10px 12px;">${dentro}</td></tr></table>`;
 }
 
 function detalles(d: Data): string {
-  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos, champagne, vinos y minijuegos.`;
-  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-detalles.jpg", alt, 600, 590, 17)}</div>`;
+  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos, champagne y vinos.`;
+  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-evento.jpg", alt, 600, 590, 17)}</div>`;
   return panel(filas([
     ["Fecha", `${EVENTO.fecha}<br>${EVENTO.hora}`],
     ["Lugar", `${EVENTO.lugar}<br>${EVENTO.lugar2}`],
     ["Dress code", EVENTO.dress],
-    ["Para la ocasión", "Quesos, champagne, vinos y minijuegos"],
+    ["Para la ocasión", "Quesos, champagne y vinos"],
   ]), "6px 12px");
 }
 
@@ -164,32 +175,37 @@ ${contenido}
 </html>`;
 }
 
-const primero = (n: string) => esc(n.split(" ")[0]);
 const lineas = (m: string) => esc(m).replace(/\n/g, "<br>");
+
+/** Saludo: imagen por persona (misma letra que la página) o, si falta, texto. */
+function saludo(d: Data): string {
+  const n = d.nombre.split(" ")[0];
+  const con = d.asiste && d.invitados > 0;
+  const lineasTxt = d.asiste
+    ? [`${n}, tu asistencia quedó confirmada.`, ...(con ? ["Vienes con acompañante."] : [])]
+    : [`Gracias por avisarnos, ${n}.`, "Lamentamos que no puedas acompañarnos.", "Si cambian tus planes, responde a este correo."];
+  if (d.imagenes && d.saludo) {
+    return imagen(archivoSaludo(d.id, d.asiste, con), lineasTxt.join(" "), 600, d.asiste ? (con ? 150 : 118) : 182, 18);
+  }
+  return panel(lineasTxt.map((l) => texto(esc(l))).join(""));
+}
 
 export function guestHtml(d: Data): string {
   return shell("Tu asistencia quedó confirmada. ¡Te esperamos!", `
 ${encabezado(d, "correo-si.jpg", "¡Te esperamos!")}
-${panel(
-    texto(`<b>${primero(d.nombre)}</b>, tu asistencia quedó confirmada.`) +
-      (d.invitados ? texto(`Vienes con <b>${d.nombresInvitados.map(esc).join(", ")}</b>.`) : "") +
-      (d.mensaje ? texto(`<br>Tu mensaje:<br>${lineas(d.mensaje)}`, 15) : ""),
-  )}
+${saludo(d)}
 ${detalles(d)}
-${boton(d, EVENTO.mapa, "correo-mapa.png", "Ver mapa", true)}
-${boton(d, GCAL, "correo-calendario.png", "Agregar al calendario")}
-${d.playlistUrl ? boton(d, d.playlistUrl, "correo-playlist.png", "Escuchar la playlist") : ""}
-${boton(d, EVENTO.invitacion, "correo-invitacion.png", "Ver la invitación")}`);
+${boton(d, EVENTO.mapa, "correo-b-mapa.png", "Ver mapa", true)}
+${boton(d, GCAL, "correo-b-calendario.png", "Agregar al calendario")}
+${d.playlistUrl ? boton(d, d.playlistUrl, "correo-b-playlist.png", "Escuchar la playlist") : ""}
+${boton(d, EVENTO.invitacion, "correo-b-invitacion.png", "Ver la invitación")}`);
 }
 
 export function declineHtml(d: Data): string {
   return shell("Gracias por avisarnos.", `
 ${encabezado(d, "correo-no.jpg", "Te extrañaremos")}
-${panel(
-    texto(`Gracias por avisarnos, <b>${primero(d.nombre)}</b>. Lamentamos que no puedas acompañarnos esta vez.`) +
-      texto("<br>Si cambian tus planes, responde a este correo. ¡Felices fiestas!", 16),
-  )}
-${boton(d, EVENTO.invitacion, "correo-invitacion.png", "Ver la invitación")}`);
+${saludo(d)}
+${boton(d, EVENTO.invitacion, "correo-b-invitacion.png", "Ver la invitación")}`);
 }
 
 export function adminHtml(d: Data): string {

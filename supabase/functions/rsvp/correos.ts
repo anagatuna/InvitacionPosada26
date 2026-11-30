@@ -12,7 +12,8 @@ import { esc } from "../_shared/http.ts";
 export const EVENTO = {
   nombre: "Posada Desarrollo 2026",
   fecha: "Sábado 19 de diciembre de 2026",
-  hora: "6:00 PM – 1:00 AM",
+  hora: "6:00 PM",
+  nota: "Si gustas quedarte a dormir, hay espacio disponible.",
   lugar: "Paseo Murazano 3577",
   lugar2: "Lomas del Paseo Residencial, Sector II",
   mapa: "https://www.google.com/maps/search/?api=1&query=Paseo%20Murazano%203577%2C%20Lomas%20del%20Paseo%2C%20Monterrey%2C%20N.L.",
@@ -42,6 +43,7 @@ export type Data = {
   nombresInvitados: string[];
   playlistUrl: string;
   imagenes: boolean; // false = las imágenes no están publicadas: se usa texto
+  saludoUrl: string; // imagen con el nombre del acompañante ("" = usar la genérica)
   saludo: boolean; // true = existe la imagen con el saludo de esta persona
 };
 
@@ -55,7 +57,7 @@ const C = {
 const SERIF = "Georgia, 'Times New Roman', serif";
 const SANS = "Andika, 'Segoe UI', Verdana, Arial, sans-serif";
 const IMG = EVENTO.invitacion + "assets/img/";
-const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento.jpg", "correo-m-mapa.jpg", "correo-m-calendario.jpg", "correo-m-playlist.jpg", "correo-m-invitacion.jpg"];
+const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento2.jpg", "correo-m-mapa.jpg", "correo-m-calendario.jpg", "correo-m-playlist.jpg", "correo-m-invitacion.jpg"];
 
 // Comprueba (y recuerda) qué imágenes están publicadas.
 const vistas = new Map<string, { ok: boolean; hasta: number }>();
@@ -98,8 +100,9 @@ function texto(html: string, px = 17, align = "center"): string {
   return `<div class="t" style="font-family:${SANS};font-size:${px}px;line-height:${px + 10}px;color:${C.white};text-align:${align};word-break:break-word;">${html}</div>`;
 }
 
-function imagen(archivo: string, alt: string, ancho: number, alto: number, px = 26): string {
-  return `<img src="${IMG}${archivo}" width="${ancho}" height="${alto}" alt="${esc(alt)}" border="0" style="display:block;margin:0 auto;width:100%;max-width:${ancho}px;height:auto;border:0;outline:none;font-family:${SERIF};font-size:${px}px;line-height:${px + 8}px;color:${C.goldLight};text-align:center;">`;
+function imagen(archivo: string, // nombre en assets/img o URL completa
+  alt: string, ancho: number, alto: number, px = 26): string {
+  return `<img src="${archivo.startsWith("https://") ? esc(archivo) : IMG + archivo}" width="${ancho}" height="${alto}" alt="${esc(alt)}" border="0" style="display:block;margin:0 auto;width:100%;max-width:${ancho}px;height:auto;border:0;outline:none;font-family:${SERIF};font-size:${px}px;line-height:${px + 8}px;color:${C.goldLight};text-align:center;">`;
 }
 
 function encabezado(d: Data, archivo: string, titulo: string): string {
@@ -145,14 +148,14 @@ function unico(d: Data, n: string): string {
 }
 
 function detalles(d: Data): string {
-  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos, champagne y vinos.`;
-  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-evento.jpg", alt, 600, 590, 17)}</div>`;
+  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos, champagne y vinos. ${EVENTO.nota}`;
+  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-evento2.jpg", alt, 600, 600, 17)}</div>`;
   return panel(filas([
     ["Fecha", `${EVENTO.fecha}<br>${EVENTO.hora}`],
     ["Lugar", `${EVENTO.lugar}<br>${EVENTO.lugar2}`],
     ["Dress code", EVENTO.dress],
     ["Para la ocasión", "Quesos, champagne y vinos"],
-  ]), "6px 12px");
+  ]) + texto(`<i>${EVENTO.nota}</i>`, 12), "6px 12px 10px");
 }
 
 function filas(datos: [string, string][]): string {
@@ -202,8 +205,9 @@ function saludo(d: Data): string {
   const n = d.nombre.split(" ")[0];
   const con = d.asiste && d.invitados > 0;
   const lineasTxt = d.asiste
-    ? [`${n}, tu asistencia quedó confirmada.`, ...(con ? ["Vienes con acompañante."] : [])]
+    ? [`${n}, tu asistencia quedó confirmada.`, ...(con ? [`Vienes con ${d.nombresInvitados.join(", ")}.`] : [])]
     : [`Gracias por avisarnos, ${n}.`, "Lamentamos que no puedas acompañarnos.", "Si cambian tus planes, responde a este correo."];
+  if (d.imagenes && d.saludoUrl) return imagen(d.saludoUrl, lineasTxt.join(" "), 600, 150, 18);
   if (d.imagenes && d.saludo) {
     return imagen(archivoSaludo(d.id, d.asiste, con), lineasTxt.join(" "), 600, d.asiste ? (con ? 150 : 118) : 182, 18);
   }
@@ -271,6 +275,7 @@ export function guestText(d: Data): string {
     `Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}`,
     `Mapa: ${EVENTO.mapa}`,
     `Dress code: ${EVENTO.dress}`,
+    EVENTO.nota,
     `Calendario: ${GCAL}`,
     d.playlistUrl ? `Playlist: ${d.playlistUrl}` : "",
   ].filter(Boolean).join("\n");

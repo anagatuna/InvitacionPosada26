@@ -7,14 +7,38 @@
 //   SPOTIFY_PLAYLIST_ID  para incluir el botón de la playlist en el correo
 
 import { clientIp, guard, json, rateLimit, readJson, str } from "../_shared/http.ts";
-import { borrar, guardar, idsQueRespondieron } from "../_shared/registro.ts";
+import { borrar, guardar, idsQueRespondieron, porFolio } from "../_shared/registro.ts";
 import { INVITADOS } from "../_shared/invitados.ts";
 import { adminHtml, adminText, declineHtml, EVENTO, guestHtml, guestText, imagenesPublicadas, saludoPublicado } from "./correos.ts";
+import { pngSaludo } from "./saludo.ts";
 
 const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 const NOMBRE_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*( [A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.\-]*)+$/;
 
+const FOLIO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Imagen del saludo para el correo (la piden Gmail, Outlook, etc., sin encabezado Origin). */
+async function imagenSaludo(folio: string): Promise<Response> {
+  const nada = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+  if (!FOLIO_RE.test(folio)) return nada(404);
+  try {
+    const x = await porFolio(folio);
+    if (!x || x.asistencia !== "si" || !x.acompanante) return nada(404);
+    const png = await pngSaludo(x.nombre, x.acompanante);
+    return new Response(png as BodyInit, {
+      headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable", "X-Robots-Tag": "noindex" },
+    });
+  } catch (e) {
+    console.error("saludo", e);
+    return nada(503);
+  }
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "GET") {
+    const folio = new URL(req.url).searchParams.get("saludo");
+    if (folio) return await imagenSaludo(folio);
+  }
   const blocked = guard(req);
   if (blocked) return blocked;
 
@@ -84,7 +108,17 @@ Deno.serve(async (req) => {
   const playlistId = Deno.env.get("SPOTIFY_PLAYLIST_ID")?.trim().replace(/^.*playlist[/:]/, "").replace(/\?.*$/, "");
   const playlistUrl = playlistId ? `https://open.spotify.com/playlist/${encodeURIComponent(playlistId)}` : "";
   const folio = crypto.randomUUID(); // interno: identifica este intento en la tabla (columna pase)
-  const data = { id, folio, asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas(), saludo: await saludoPublicado(id, asiste, invitados > 0) };
+  // Con acompañante: se dibuja su nombre en la imagen; si no se puede, queda la imagen genérica.
+  let saludoUrl = "";
+  if (asiste && invitados > 0) {
+    try {
+      await pngSaludo(nombre, nombresInvitados[0]);
+      saludoUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/rsvp?saludo=${folio}`;
+    } catch (e) {
+      console.error("saludo", e);
+    }
+  }
+  const data = { id, folio, saludoUrl, asiste, nombre, correo, mensaje, invitados, nombresInvitados, playlistUrl, imagenes: await imagenesPublicadas(), saludo: await saludoPublicado(id, asiste, invitados > 0) };
 
   const toAdmin = {
     sender,

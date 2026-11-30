@@ -13,6 +13,7 @@ export const EVENTO = {
   nombre: "Posada Desarrollo 2026",
   fecha: "Sábado 19 de diciembre de 2026",
   hora: "6:00 PM",
+  bebida: "Te invitamos a traer tu bebida y tu termo personal.",
   nota: "Si gustas quedarte a dormir, hay espacio disponible.",
   lugar: "Paseo Murazano 3577",
   lugar2: "Lomas del Paseo Residencial, Sector II",
@@ -57,7 +58,7 @@ const C = {
 const SERIF = "Georgia, 'Times New Roman', serif";
 const SANS = "Andika, 'Segoe UI', Verdana, Arial, sans-serif";
 const IMG = EVENTO.invitacion + "assets/img/";
-const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento2.jpg", "correo-m-mapa.jpg", "correo-m-calendario.jpg", "correo-m-playlist.jpg", "correo-m-invitacion.jpg"];
+const ARCHIVOS = ["correo-si.jpg", "correo-no.jpg", "correo-nueva.jpg", "correo-evento3.jpg", "correo-m-mapa.jpg", "correo-m-calendario.jpg", "correo-m-playlist.jpg", "correo-m-invitacion.jpg"];
 
 // Comprueba (y recuerda) qué imágenes están publicadas.
 const vistas = new Map<string, { ok: boolean; hasta: number }>();
@@ -148,13 +149,13 @@ function unico(d: Data, n: string): string {
 }
 
 function detalles(d: Data): string {
-  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos, champagne y vinos. ${EVENTO.nota}`;
-  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-evento2.jpg", alt, 600, 600, 17)}</div>`;
+  const alt = `Fecha: ${EVENTO.fecha}, ${EVENTO.hora}. Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}. Dress code: ${EVENTO.dress}. Quesos selectos y champagne para el brindis. ${EVENTO.bebida} ${EVENTO.nota}`;
+  if (d.imagenes) return `<div style="padding:0 0 18px;">${imagen("correo-evento3.jpg", alt, 600, 630, 17)}</div>`;
   return panel(filas([
     ["Fecha", `${EVENTO.fecha}<br>${EVENTO.hora}`],
     ["Lugar", `${EVENTO.lugar}<br>${EVENTO.lugar2}`],
     ["Dress code", EVENTO.dress],
-    ["Para la ocasión", "Quesos, champagne y vinos"],
+    ["Para la ocasión", `Quesos selectos y champagne para el brindis<br>${EVENTO.bebida}`],
   ]) + texto(`<i>${EVENTO.nota}</i>`, 12), "6px 12px 10px");
 }
 
@@ -275,6 +276,7 @@ export function guestText(d: Data): string {
     `Lugar: ${EVENTO.lugar}, ${EVENTO.lugar2}`,
     `Mapa: ${EVENTO.mapa}`,
     `Dress code: ${EVENTO.dress}`,
+    EVENTO.bebida,
     EVENTO.nota,
     `Calendario: ${GCAL}`,
     d.playlistUrl ? `Playlist: ${d.playlistUrl}` : "",

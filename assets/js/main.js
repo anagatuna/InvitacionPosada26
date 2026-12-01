@@ -34,6 +34,7 @@
         if (!r.ok) {
           var e = new Error(data.error || "Error " + r.status);
           e.status = r.status;
+          e.data = data;
           throw e;
         }
         return data;
@@ -506,7 +507,8 @@
     var box = $("#spx");
     if (!box) return;
     var listEl = $("#spx-list");
-    var REFRESH_MS = 30000;
+    var REFRESH_MS = 120000;     // cada 2 min y solo si la lista está a la vista (Spotify limita las consultas)
+    var ultima = 0, aLaVista = !("IntersectionObserver" in window);
     var timer = null, loading = false, lastKey = "", highlight = null;
 
     function fmtDur(ms) {
@@ -559,23 +561,41 @@
       }
     }
 
+    // Sin datos de Spotify: se muestra al menos el acceso directo a la playlist
+    function sinLista(url) {
+      if (lastKey || !url) return;
+      $("#spx-title").textContent = CONFIG.titulo;
+      $("#spx-owner").textContent = "";
+      $("#spx-count").textContent = "Playlist del evento";
+      $("#spx-cover").src = "assets/img/cascabeles.webp";
+      ["#spx-logo", "#spx-open", "#spx-play"].forEach(function (s) { $(s).href = url; });
+      listEl.innerHTML = "";
+      listEl.appendChild(el("li", "spx__empty", "La lista se está actualizando. Mientras tanto, puedes verla en Spotify."));
+      box.hidden = false;
+    }
     function load() {
       if (loading) return;
       loading = true;
-      api("song", { action: "list" }).then(render).catch(function () {
-        /* si falla, se conserva lo último que se mostró */
+      ultima = Date.now();
+      api("song", { action: "list" }).then(render).catch(function (e) {
+        sinLista(e.data && e.data.url); // si ya había lista, se conserva
       }).then(function () { loading = false; });
     }
-
+    function siToca() {
+      if (!document.hidden && aLaVista && Date.now() - ultima >= REFRESH_MS) load();
+    }
     function schedule() {
       clearInterval(timer);
-      timer = document.hidden ? null : setInterval(load, REFRESH_MS);
+      timer = document.hidden ? null : setInterval(siToca, 15000);
     }
 
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) load();
-      schedule();
-    });
+    document.addEventListener("visibilitychange", function () { siToca(); schedule(); });
+    if (!aLaVista) {
+      new IntersectionObserver(function (en) {
+        aLaVista = en[en.length - 1].isIntersecting;
+        siToca();
+      }).observe($("#musica"));
+    }
     document.addEventListener("playlist:changed", function (ev) {
       highlight = ev.detail && ev.detail.uri;
       loading = false;

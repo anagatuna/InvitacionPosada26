@@ -254,7 +254,13 @@ Deno.serve(async (req) => {
 
     try {
       const params = new URLSearchParams({ q, type: "track", limit: "8", market: "MX" });
-      const r = await sp(cfg, `/search?${params}`);
+      let r = await sp(cfg, `/search?${params}`);
+      // Spotify a veces responde con un error interno (5xx) pasajero: se intenta hasta 3 veces más.
+      for (let i = 1; i <= 3 && r.status >= 500; i++) {
+        await r.body?.cancel();
+        await new Promise((ok) => setTimeout(ok, 350 * i));
+        r = await sp(cfg, `/search?${params}`);
+      }
       if (!r.ok) {
         const t = await r.text();
         console.error("search", r.status, t);
